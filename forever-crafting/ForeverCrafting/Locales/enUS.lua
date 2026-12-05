@@ -225,3 +225,13 @@ L["Commands: /fc, /fc settings"] = "Commands: /fc, /fc settings"
 -- Key bindings menu
 BINDING_HEADER_FOREVERCRAFTING = "Forever Crafting"
 _G["BINDING_NAME_CLICK ForeverCraftingCraftButton:LeftButton"] = "Craft next (craft bar)"
+
+-- Auction house search
+L["Open the auction house to search."] = "Open the auction house to search."
+L["Item info isn't loaded yet; try again in a moment."] = "Item info isn't loaded yet; try again in a moment."
+L["Couldn't start an auction house search."] = "Couldn't start an auction house search."
+L["Click to search for it in Auctionator."] = "Click to search for it in Auctionator."
+L["Click to search for it in the auction house."] = "Click to search for it in the auction house."
+L["Open the auction house to search for it."] = "Open the auction house to search for it."
+L["Search for all %d in Auctionator"] = "Search for all %d in Auctionator"
+L["Opens Auctionator's Shopping tab with every material you still need to buy."] = "Opens Auctionator's Shopping tab with every material you still need to buy."

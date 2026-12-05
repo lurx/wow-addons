@@ -126,7 +126,10 @@ local function render(canvas)
         canvas:Space(6)
     end
 
-    -- Need | Have | Buy | Price | Source, each its own fixed-width column.
+    -- Need | Have | Buy | Price | Source | AH search, each its own fixed-width column.
+    local ahOpen = FC.AH:IsOpen()
+    local glass = "|TInterface\\Common\\UI-Searchbox-Icon:14:14:0:0:16:16:0:16:0:16"
+        .. (ahOpen and ":255:255:255|t" or ":140:120:100|t")
     local function cols(need, have, alts, buy, price, source, header)
         local f = header and "small" or nil
         local c = header and S.accent or nil
@@ -137,9 +140,10 @@ local function render(canvas)
             { text = buy, width = 44, font = f, color = c or (buy ~= "0" and S.accent or U.DIFF_COLORS.green) },
             { text = price, width = 96, font = f, color = c },
             { text = source, width = 76, justify = "LEFT", font = header and "small" or "tiny", color = c or S.inkSoft },
+            { text = header and "" or glass, width = 18, justify = "CENTER", font = f },
         }
     end
-    local width = 44 * 3 + 40 + 96 + 76 + 8 * 6
+    local width = 44 * 3 + 40 + 96 + 76 + 18 + 8 * 7
     canvas:Row({ height = 20, left = U.Colorize(L["Materials"], unpack(S.accent)), leftFont = "small",
         cols = cols(L["Need"], L["Have"], L["Alts"], L["Buy"], L["Price"], L["Source"], true), rightWidth = width })
     local allHave = #preps == 0
@@ -153,8 +157,15 @@ local function render(canvas)
             cols = cols(tostring(row.need), tostring(row.have), alts > 0 and tostring(alts) or "–", tostring(row.buy), priceText, row.price and (row.source or "") or ""),
             rightWidth = width,
             bg = (i % 2 == 0) and S.rowAlt or nil,
+            onClick = function() FC.AH:Search(row.id) end,
             onEnter = function(self)
                 local lines = {}
+                if FC.AH:IsOpen() then
+                    table.insert(lines, FC.AH:HasAuctionator() and L["Click to search for it in Auctionator."]
+                        or L["Click to search for it in the auction house."])
+                else
+                    table.insert(lines, L["Open the auction house to search for it."])
+                end
                 if row.price then table.insert(lines, L["Price"] .. ": " .. U.Money(row.price) .. " (" .. (row.source or "") .. ")") end
                 local altLines = FC.Inventory:AltLines(row.id)
                 if #altLines > 0 then
@@ -184,6 +195,25 @@ local function render(canvas)
     end
     if #crafted > 0 then
         canvas:Text(string.format(L["Crafted along the way: %s"], table.concat(crafted, ", ")), "small")
+    end
+    -- Search for everything still to buy at once, through Auctionator's Shopping tab.
+    local toBuy = {}
+    for _, row in ipairs(rows) do
+        if row.buy > 0 then table.insert(toBuy, row.id) end
+    end
+    if #toBuy > 0 and FC.AH:HasAuctionator() then
+        canvas:Space(4)
+        canvas:Row({
+            height = 22, leftFont = "body",
+            left = glass .. " " .. string.format(L["Search for all %d in Auctionator"], #toBuy),
+            leftColor = ahOpen and S.link or S.inkSoft,
+            onClick = function() FC.AH:SearchAll(toBuy) end,
+            onEnter = function(self)
+                UI.TextTooltip(self, string.format(L["Search for all %d in Auctionator"], #toBuy),
+                    { ahOpen and L["Opens Auctionator's Shopping tab with every material you still need to buy."]
+                        or L["Open the auction house to search for it."] })
+            end,
+        })
     end
     canvas:Text(FC.Prices:Footnote(), "small")
 end

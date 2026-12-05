@@ -37,6 +37,7 @@ UI\Settings.lua
 UI\Minimap.lua
 UI\ProfessionButton.lua
 UI\AuctionScan.lua
+UI\AuctionSearch.lua
 UI\Tooltip.lua
 UI\CraftBar.lua
 UI\LeftoversPage.lua
