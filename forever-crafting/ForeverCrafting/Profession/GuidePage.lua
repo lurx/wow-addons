@@ -90,7 +90,9 @@ local function rankBlock(canvas, skill, max)
     elseif ready then
         text = U.Colorize(string.format(L["Ready to train %s now"], L[nextRank.key]), unpack(U.DIFF_COLORS.green))
     else
-        text = string.format(L["Next rank: %s at skill %d (character level %d)"], L[nextRank.key], nextRank.skill, nextRank.level)
+        text = nextRank.level > 0
+            and string.format(L["Next rank: %s at skill %d (character level %d)"], L[nextRank.key], nextRank.skill, nextRank.level)
+            or string.format(L["Next rank: %s at skill %d"], L[nextRank.key], nextRank.skill)
     end
     local trainers = mod:TrainersFor(nextRank.key)
     local points = mod:TrainerPoints(trainers)

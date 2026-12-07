@@ -22,11 +22,11 @@ local TOOLS = {
 -- A recipe's reagent only counts as a leftover when you have one of those professions,
 -- so a leatherworker doesn't see herbs, cloth or ore that one odd pattern happens to use.
 local OWNERS = {
-    [5] = { 197 },            -- Cloth: Tailoring
+    [5] = { 197, 129 },       -- Cloth: Tailoring, First Aid
     [6] = { 165, 393 },       -- Leather: Leatherworking, Skinning
     [7] = { 186, 164, 202 },  -- Metal & Stone: Mining, Blacksmithing, Engineering
     [8] = { 185 },            -- Cooking
-    [9] = { 182, 171 },       -- Herb: Herbalism, Alchemy
+    [9] = { 182, 171, 129 },  -- Herb: Herbalism, Alchemy, First Aid (healing potions)
     [12] = { 333 },           -- Enchanting
 }
 

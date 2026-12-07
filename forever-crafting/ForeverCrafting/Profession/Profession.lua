@@ -26,8 +26,8 @@ local mod = {
 }
 ns.mod = mod
 
--- Ranks ----------------------------------------------------------------------------
-ns.ranks = {
+-- Ranks (a profession's data can supply its own, e.g. First Aid's Artisan at 225) -----
+ns.ranks = ns.ranks or {
     { key = "Apprentice", cap = 75, skill = 0, level = 0 },
     { key = "Journeyman", cap = 150, skill = 50, level = 10 },
     { key = "Expert", cap = 225, skill = 125, level = 20 },

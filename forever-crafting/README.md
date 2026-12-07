@@ -22,6 +22,7 @@ Created by Lurx. **Beta:** everything works in testing, but expect rough edges. 
 | Cooking | `/cook` | Crafting |
 | Enchanting | `/ench` | Crafting |
 | Engineering | `/eng` | Crafting |
+| First Aid | `/fa` | Crafting |
 | Leatherworking | `/lw` | Crafting |
 | Tailoring | `/tail` | Crafting |
 | Herbalism | `/herb` | Gathering |
