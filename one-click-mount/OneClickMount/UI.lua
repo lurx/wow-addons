@@ -1113,6 +1113,58 @@ do
   credit:SetText("v" .. (version or "?") .. "  ·  Created by Lurx")
 end
 
+-- Support link (Ko-fi), beside the credit. The game can't open a browser, so a
+-- click shows the link selected and ready to copy.
+ns.SUPPORT_URL = "https://ko-fi.com/lurxie"
+ns.SUPPORT_ICON = "Interface\\Icons\\INV_Drink_04"
+
+StaticPopupDialogs["ONECLICKMOUNT_COPY_LINK"] = {
+  text = "%s",
+  button1 = OKAY,
+  hasEditBox = true,
+  editBoxWidth = 320,
+  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  OnShow = function(self, data)
+    local box = self.editBox or self.EditBox
+    box:SetText(data or "")
+    box:HighlightText()
+    box:SetFocus()
+  end,
+  EditBoxOnTextChanged = function(box, data)
+    -- Keep the link intact if a key is pressed by accident.
+    if box:GetText() ~= data then box:SetText(data or "") box:HighlightText() end
+  end,
+  EditBoxOnEnterPressed = function(box) box:GetParent():Hide() end,
+  EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+}
+
+function ns.ShowSupportLink()
+  StaticPopup_Show("ONECLICKMOUNT_COPY_LINK",
+    "Thank you! Copy this link (Ctrl+C) and open it in your browser.", nil, ns.SUPPORT_URL)
+end
+
+local support = CreateFrame("Button", nil, P)
+support:SetHeight(16)
+support:SetPoint("RIGHT", credit, "LEFT", -12, 0)
+support.text = support:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+support.text:SetPoint("LEFT")
+support.text:SetText("|T" .. ns.SUPPORT_ICON .. ":14|t Support on Ko-fi")
+support.text:SetTextColor(0.4, 0.75, 1)
+SkinText(support.text)
+support:SetWidth(support.text:GetStringWidth() + 4)
+support:SetScript("OnClick", ns.ShowSupportLink)
+support:SetScript("OnEnter", function(self)
+  self.text:SetTextColor(0.6, 0.9, 1)
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:AddLine("Support on Ko-fi")
+  GameTooltip:AddLine("Click for a link you can copy into your browser.", 1, 1, 1, true)
+  GameTooltip:Show()
+end)
+support:SetScript("OnLeave", function(self)
+  self.text:SetTextColor(0.4, 0.75, 1)
+  GameTooltip_Hide()
+end)
+
 function ns.UpdateStatus()
   status:SetText(ns.statusText or "")
   if ns.statusError then status:SetTextColor(1, 0.4, 0.4) else status:SetTextColor(0.5, 0.9, 0.5) end

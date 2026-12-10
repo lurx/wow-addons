@@ -55,6 +55,10 @@ Open an issue with:
 - the output of `/ocm debug`
 - any Lua error text (turn errors on with `/console scriptErrors 1`)
 
+## Support
+
+One-Click Mount is free. If you'd like to say thanks, you can [support me on Ko-fi](https://ko-fi.com/lurxie). There's also a "Support on Ko-fi" link in the addon window's footer.
+
 ## License
 
 MIT, see [LICENSE](../LICENSE).
