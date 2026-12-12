@@ -799,6 +799,7 @@ local GENERAL = {
     { note = PoolNote("Empty: random favorite"), emptyHint = "Drop a flying mount here." }),
   {
     label = "Dismount while flying", hint = "mid-air clicks drop you", slots = 0, compact = true,
+    flyingOnly = true, group = "mounts",
     list = function() return {} end,
     isOn = function() return ns.AllowFlyingDismount() end,
     setOn = function(v) ns.SetAllowFlyingDismount(v) end,
@@ -806,6 +807,14 @@ local GENERAL = {
   },
   GeneralRow("ground", "Ground", "No-fly zones", 4,
     { note = PoolNote("Empty: random favorite"), emptyHint = "Drop a ground mount here." }),
+  {
+    label = "Carrot on a Stick", hint = "worn while mounted", slots = 0, compact = true,
+    carrot = true, group = "mounts",
+    list = function() return {} end,
+    isOn = function() return ns.CarrotEnabled() end,
+    setOn = function(v) ns.SetCarrotEnabled(v) end,
+    note = function() return "" end,
+  },
   GeneralRow("combat", "Combat / indoors", "Class speed spell", 1, {
     auto = true,
     note = function(list, auto)
@@ -819,19 +828,32 @@ local GENERAL = {
 }
 
 -- Which card each row sits in.
-for i, row in ipairs(GENERAL) do row.group = (i <= 4) and "mounts" or "mods" end
+for _, row in ipairs(GENERAL) do
+  if not row.group then
+    local k = row.acceptKey
+    row.group = (k == "flying" or k == "ground" or k == "combat") and "mounts" or "mods"
+  end
+end
 -- Flying, its sub-row and Ground are locked off until the character can ride.
 for _, row in ipairs(GENERAL) do
   if row.acceptKey == "flying" or row.acceptKey == "ground" or row.compact then row.needsRiding = true end
 end
 
 
+-- Carrot on a Stick only does anything in Forever / Classic Era (on Retail
+-- mount-speed items stop working above level 70).
+if not ns.CLASSIC_RULES then
+  for i = #GENERAL, 1, -1 do
+    if GENERAL[i].carrot then table.remove(GENERAL, i) end
+  end
+end
+
 -- No flying (Forever, Classic Era): drop Flying and its sub-row, and Ground
 -- becomes the one mount row, used everywhere.
 if not ns.HAS_FLYING then
   for i = #GENERAL, 1, -1 do
     local row = GENERAL[i]
-    if row.acceptKey == "flying" or row.compact then table.remove(GENERAL, i) end
+    if row.acceptKey == "flying" or row.flyingOnly then table.remove(GENERAL, i) end
   end
   for _, row in ipairs(GENERAL) do
     if row.acceptKey == "ground" then

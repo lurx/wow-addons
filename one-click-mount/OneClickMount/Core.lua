@@ -885,3 +885,86 @@ C_Timer.NewTicker(0.5, function()
   local blocked = ns.NoMountHere(w[1] or nil, w[2] or nil, w[3] or nil) and true or false
   if blocked ~= (ns.noMountHere and true or false) then ns.QueueRebuild() end
 end)
+
+---------------------------------------------------------------------------
+-- Carrot on a Stick (Forever / Classic Era): when you start casting a mount
+-- and the carrot is in your bags, it goes into the second trinket slot; when
+-- you dismount, the trinket that was there goes back. Equipping a trinket
+-- doesn't trigger the global cooldown or interrupt the cast. Works however
+-- you mount (button, Mount Journal...), never on flight paths.
+---------------------------------------------------------------------------
+local CARROT = 11122
+local CARROT_SLOT = 14 -- Trinket 2
+
+function ns.CarrotEnabled()
+  return OneClickMountDB ~= nil and ns.Store().carrot ~= false
+end
+
+function ns.SetCarrotEnabled(on)
+  ns.Store().carrot = on and true or false
+end
+
+local function ItemCount(id)
+  if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id) end
+  return GetItemCount and GetItemCount(id) or 0
+end
+
+local function IsMountSpell(spellID)
+  return spellID and C_MountJournal and C_MountJournal.GetMountFromSpell
+    and C_MountJournal.GetMountFromSpell(spellID) ~= nil
+end
+
+local function PutCarrotOn()
+  if not ns.CLASSIC_RULES or not ns.CarrotEnabled() or InCombatLockdown() then return end
+  if OneClickMountCharDB.carrotSwap then return end           -- already swapped
+  if IsEquippedItem(CARROT) or ItemCount(CARROT) == 0 then return end
+  OneClickMountCharDB.carrotSwap = {
+    slot = CARROT_SLOT,
+    link = GetInventoryItemLink("player", CARROT_SLOT) or false, -- false = slot was empty
+  }
+  EquipItemByName(CARROT, CARROT_SLOT)
+end
+
+-- Put the previous trinket back (out of combat only; otherwise after combat).
+local restorePending = false
+local function TakeCarrotOff()
+  local swap = OneClickMountCharDB and OneClickMountCharDB.carrotSwap
+  if not swap or IsMounted() then return end
+  if InCombatLockdown() then restorePending = true return end
+  restorePending = false
+  OneClickMountCharDB.carrotSwap = nil
+  -- If you changed that slot yourself while riding, leave it alone.
+  if GetInventoryItemID("player", swap.slot) ~= CARROT then return end
+  if swap.link then
+    EquipItemByName(swap.link, swap.slot)
+  else
+    PickupInventoryItem(swap.slot)
+    PutItemInBackpack()
+    ClearCursor()
+  end
+end
+ns.TakeCarrotOff = TakeCarrotOff
+
+local carrot = CreateFrame("Frame")
+carrot:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+carrot:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+carrot:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+carrot:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+carrot:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+carrot:RegisterEvent("PLAYER_REGEN_ENABLED")
+carrot:RegisterEvent("PLAYER_ENTERING_WORLD")
+carrot:SetScript("OnEvent", function(_, event, _, _, spellID)
+  if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+    if IsMountSpell(spellID) then PutCarrotOn() end
+  elseif event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
+    -- The mount cast didn't happen: put the old trinket back.
+    if IsMountSpell(spellID) then C_Timer.After(0.3, TakeCarrotOff) end
+  elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+    if not IsMounted() then C_Timer.After(0.2, TakeCarrotOff) end
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    if restorePending then TakeCarrotOff() end
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- e.g. logged out while mounted: tidy up once we're on foot.
+    C_Timer.After(2, TakeCarrotOff)
+  end
+end)
