@@ -86,7 +86,7 @@ function mod:TeacherPoints(spellID)
     local pts = {}
     for _, npc in ipairs(ids) do
         local t = ns.teacherNPCs[npc]
-        if t and FC:ShowsFaction(factionByName[t[1]]) then
+        if t and FC:ShowsFaction(t[5] or factionByName[t[1]]) then
             table.insert(pts, { mapID = t[2], x = t[3], y = t[4], title = t[1],
                 lines = { string.format(L["%s trainer"], self.shortTitle), FC.Map.Describe({ mapID = t[2], x = t[3], y = t[4] }) } })
         end
