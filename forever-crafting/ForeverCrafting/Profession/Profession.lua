@@ -73,6 +73,27 @@ function mod:TrainersFor(rankKey)
     return wanted
 end
 
+-- Map points for the trainers that teach spellID (from Data/Teachers.lua), filtered by the
+-- faction setting. nil when the recipe's teachers aren't recorded.
+local factionByName
+function mod:TeacherPoints(spellID)
+    local ids = ns.teachers and ns.teachers[spellID]
+    if not ids then return nil end
+    if not factionByName then
+        factionByName = {}
+        for _, t in ipairs(ns.trainers or {}) do factionByName[t.name] = t.faction end
+    end
+    local pts = {}
+    for _, npc in ipairs(ids) do
+        local t = ns.teacherNPCs[npc]
+        if t and FC:ShowsFaction(factionByName[t[1]]) then
+            table.insert(pts, { mapID = t[2], x = t[3], y = t[4], title = t[1],
+                lines = { string.format(L["%s trainer"], self.shortTitle), FC.Map.Describe({ mapID = t[2], x = t[3], y = t[4] }) } })
+        end
+    end
+    return pts
+end
+
 function mod:TrainerPoints(list)
     local pts = {}
     for _, t in ipairs(list) do
@@ -225,14 +246,20 @@ function mod:Sources(spellID)
         table.insert(out, { kind = "starter", text = L["Starting recipe"] })
     end
     if r.trainer then
-        local rank = "Apprentice"
-        for _, rk in ipairs(ns.ranks) do if r.lv.o and r.lv.o >= rk.skill then rank = rk.key end end
-        local list = self:TrainersFor(rank)
-        table.insert(out, {
-            kind = "trainer",
-            text = string.format(L["Any %s trainer"], self.shortTitle) .. (r.trainerCost and r.trainerCost > 0 and ("  " .. U.Money(r.trainerCost)) or ""),
-            points = self:TrainerPoints(list),
-        })
+        local cost = r.trainerCost and r.trainerCost > 0 and ("  " .. U.Money(r.trainerCost)) or ""
+        local points = self:TeacherPoints(spellID)
+        if points then
+            -- Only some trainers teach each recipe: name the nearest one that does.
+            local text = L["No trainer for your faction teaches this"]
+            if #points > 0 then
+                local nearest = FC.Map.Nearest(points)[1]
+                text = nearest.title .. ", " .. FC.Map.Describe(nearest)
+                if #points > 1 then text = text .. "  " .. string.format(L["(+%d more)"], #points - 1) end
+            end
+            table.insert(out, { kind = "trainer", text = text .. cost, points = points })
+        else
+            table.insert(out, { kind = "trainer", text = L["A specialist trainer (which one isn't recorded yet)"] .. cost })
+        end
     end
     for _, pid in ipairs(r.patterns or {}) do
         local p = ns.patterns[pid]

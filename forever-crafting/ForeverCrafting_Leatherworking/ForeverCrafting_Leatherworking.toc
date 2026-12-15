@@ -21,5 +21,6 @@
 Locales\enUS.lua
 Data\Recipes.lua
 Data\Sources.lua
+Data\Teachers.lua
 Data\Guide.lua
 Register.lua

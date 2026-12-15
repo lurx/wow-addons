@@ -236,3 +236,7 @@ L["Click to search for it in the auction house."] = "Click to search for it in t
 L["Open the auction house to search for it."] = "Open the auction house to search for it."
 L["Search for all %d in Auctionator"] = "Search for all %d in Auctionator"
 L["Opens Auctionator's Shopping tab with every material you still need to buy."] = "Opens Auctionator's Shopping tab with every material you still need to buy."
+L["No trainer for your faction teaches this"] = "No trainer for your faction teaches this"
+L["(+%d more)"] = "(+%d more)"
+L["A specialist trainer (which one isn't recorded yet)"] = "A specialist trainer (which one isn't recorded yet)"
+L["%s trainer"] = "%s trainer"

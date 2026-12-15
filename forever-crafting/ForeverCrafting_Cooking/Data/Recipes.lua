@@ -26,7 +26,7 @@ ns.recipes = {
     [3398] = { name = "Hot Lion Chops", item = 3727, lv = { o = 125, y = 175, g = 195, gr = 215 }, reagents = { { 2692, 1 }, { 3731, 1 } }, patterns = { 3735 }, tool = "Cooking Fire" },
     [3399] = { name = "Tasty Lion Steak", item = 3728, lv = { o = 150, y = 190, g = 210, gr = 230 }, reagents = { { 3713, 1 }, { 3731, 2 } }, patterns = { 3736 }, tool = "Cooking Fire" },
     [3400] = { name = "Soothing Turtle Bisque", item = 3729, lv = { o = 175, y = 215, g = 235, gr = 255 }, reagents = { { 3712, 1 }, { 3713, 1 } }, patterns = { 3737 }, tool = "Cooking Fire" },
-    [4094] = { name = "Barbecued Buzzard Wing", item = 4457, lv = { o = 175, y = 215, g = 235, gr = 255 }, reagents = { { 2692, 1 }, { 3404, 1 } }, patterns = { 4609 }, tool = "Cooking Fire" },
+    [4094] = { name = "Barbecued Buzzard Wing", item = 4457, lv = { o = 175, y = 215, g = 235, gr = 255 }, reagents = { { 2692, 1 }, { 3404, 1 } }, patterns = { 4609 }, tool = "Cooking Fire", trainer = true, trainerCost = 500 },
     [6412] = { name = "Kaldorei Spider Kabob", item = 5472, lv = { o = 10, y = 50, g = 70, gr = 90 }, reagents = { { 5465, 1 } }, patterns = { 5482 }, tool = "Cooking Fire" },
     [6413] = { name = "Scorpid Surprise", item = 5473, lv = { o = 20, y = 60, g = 80, gr = 100 }, reagents = { { 5466, 1 } }, patterns = { 5483 }, tool = "Cooking Fire" },
     [6414] = { name = "Roasted Kodo Meat", item = 5474, lv = { o = 35, y = 75, g = 95, gr = 115 }, reagents = { { 2678, 1 }, { 5467, 1 } }, patterns = { 5484 }, tool = "Cooking Fire" },
