@@ -904,7 +904,10 @@ local function BuildGeneral(parent)
   v.help:SetPoint("TOPRIGHT", -4, modsCard.bottom - 10)
   v.help:SetJustifyH("LEFT")
   v.help:SetTextColor(0.6, 0.6, 0.6)
-  v.help:SetText("Flying takes flying mounts, Ground takes ground mounts, modifier rows take anything. Mounts a character can't use are skipped. Drag a slot to move it, right-click to clear it.")
+  v.help:SetText((ns.HAS_FLYING
+      and "Flying takes flying mounts, Ground takes ground mounts, modifier rows take anything."
+      or "Mount takes any mount, from the Mount Journal or your bags; modifier rows take anything.")
+    .. " Mounts a character can't use are skipped. Drag a slot to move it, right-click to clear it.")
   SkinText(v.modsHint)
   SkinText(v.help)
 
