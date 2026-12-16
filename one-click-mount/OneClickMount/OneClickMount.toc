@@ -3,6 +3,7 @@
 ## Notes: One button for flying, ground, class speed spell and modifier mounts. /ocm to configure.
 ## Version: 1.4.0-dev
 ## Author: Lurx
+## X-Curse-Project-ID: 1879722
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: OneClickMountDB
 ## SavedVariablesPerCharacter: OneClickMountCharDB
