@@ -911,7 +911,18 @@ local function BuildGeneral(parent)
   SkinText(v.modsHint)
   SkinText(v.help)
 
+  -- Grow our window when the help text wraps further than the space below the
+  -- cards (longer text, or a bigger EllesmereUI font), so it never runs into
+  -- the footer. Only for our own window, not EllesmereUI's options page.
+  function v:FitHelp()
+    if parent ~= pages[1] then return end
+    local need = TOP - modsCard.bottom + 10 + (self.help:GetStringHeight() or 0) + 8 + FOOT
+    local h = math.max(HEIGHT, math.ceil(need))
+    if math.abs(P:GetHeight() - h) > 0.5 then P:SetHeight(h) end
+  end
+
   function v:Refresh()
+    self:FitHelp()
     for r, w in ipairs(self.widgets) do RefreshRow(w, GENERAL[r], false) end
   end
   views[#views + 1] = v
