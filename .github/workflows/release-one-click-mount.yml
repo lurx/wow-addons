@@ -59,3 +59,44 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "One-Click Mount ${{ steps.v.outputs.version }}" \
             --notes-file one-click-mount/RELEASE_NOTES.md
+
+      # CurseForge: uploads the same zip when the .toc has an X-Curse-Project-ID
+      # and the repo has a CF_API_KEY secret. Game versions come from the .toc's
+      # Interface line (120107 -> 12.1.7, 16001 -> 1.60.1 for Forever).
+      - name: Upload to CurseForge
+        if: steps.check.outputs.exists == 'false'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          toc=one-click-mount/OneClickMount/OneClickMount.toc
+          project=$(grep -m1 '^## X-Curse-Project-ID:' "$toc" | awk '{print $3}' | tr -d '\r')
+          if [[ -z "$project" || -z "$CF_API_KEY" ]]; then
+            echo "No CurseForge project ID or CF_API_KEY secret; skipping."
+            exit 0
+          fi
+
+          # Turn each Interface number into a version name: 120107 -> 12.1.7
+          names=$(grep -m1 '^## Interface:' "$toc" | cut -d: -f2 | tr -d ' \r' | tr ',' '\n' |
+            awk '{ n=$1; p=n%100; n=int(n/100); m=n%100; M=int(n/100); printf "%d.%d.%d\n", M, m, p }')
+          echo "Interface versions: $(echo $names)"
+
+          versions=$(curl -sf -H "X-Api-Token: $CF_API_KEY" https://wow.curseforge.com/api/game/versions)
+          ids=$(echo "$versions" | jq -c --arg names "$names" \
+            '[ .[] | select(.name as $n | ($names | split("\n") | index($n))) | .id ] | unique')
+          echo "CurseForge game version IDs: $ids"
+          if [[ "$ids" == "[]" ]]; then
+            echo "::error::None of the Interface versions match a CurseForge game version."
+            exit 1
+          fi
+
+          metadata=$(jq -n \
+            --arg name "One-Click Mount ${{ steps.v.outputs.version }}" \
+            --rawfile notes one-click-mount/RELEASE_NOTES.md \
+            --argjson ids "$ids" \
+            '{displayName: $name, changelog: $notes, changelogType: "markdown",
+              gameVersions: $ids, releaseType: "release"}')
+
+          curl -sf -X POST -H "X-Api-Token: $CF_API_KEY" \
+            --form-string "metadata=$metadata" \
+            -F "file=@OneClickMount-${{ steps.v.outputs.version }}.zip" \
+            "https://wow.curseforge.com/api/projects/$project/upload-file"
