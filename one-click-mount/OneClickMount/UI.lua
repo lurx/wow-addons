@@ -177,7 +177,7 @@ if not P.titleText then
   P.titleText = P:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   P.titleText:SetPoint("TOP", 0, -6)
 end
-P.titleText:SetText("One-Click Mount")
+P.titleText:SetText(ns.GAME == "Forever" and "One-Click Mount: Forever" or "One-Click Mount")
 SkinText(P.titleText)
 
 P:SetSize(WIDTH, HEIGHT)
