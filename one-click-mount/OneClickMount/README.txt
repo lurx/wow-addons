@@ -1,12 +1,16 @@
-One-Click Mount (test build 1.3.0, Retail)
-=========================================
+One-Click Mount
+===============
 
-One action bar button that picks the right mount or movement spell for where you are.
+One action bar button that picks the right mount or movement spell for where
+you are. For WoW Retail (Midnight) and WoW Forever: the same files work in
+both, and the addon shows only the rules that apply in the game you're in.
 
 Install
 -------
 1. Unzip so you have a folder called "OneClickMount".
-2. Put it in: World of Warcraft/_retail_/Interface/AddOns/
+2. Put it in your game's AddOns folder:
+   Retail:  World of Warcraft/_retail_/Interface/AddOns/
+   Forever: World of Warcraft/_forever_/Interface/AddOns/
 3. Start the game (or /reload).
 
 Getting started
@@ -20,19 +24,38 @@ What the button does, in order
 ------------------------------
 1. In combat or indoors: your class speed spell (Ghost Wolf, Aspect of the
    Cheetah, Travel Form, Divine Steed, ...), picked automatically.
-2. Holding Shift / Ctrl / Alt: the mount in that row (vendor, passenger...).
-3. Special zones: Qiraji tanks in Ahn'Qiraj, the G-99 in Undermine,
-   underwater mounts while swimming in Vashj'ir.
+2. Holding Shift / Ctrl / Alt: whatever is in that row (mount, spell, item).
+3. Special zones (Ahn'Qiraj, and on Retail also Undermine and Vashj'ir).
 4. Your own zone rules (Locations tab > Add current zone).
-5. Otherwise: Flying where you can fly, Ground elsewhere.
+5. Otherwise: your mount (on Retail, Flying where you can fly, else Ground).
 
-Tips
-----
+Everywhere
+----------
+- Clicking again dismounts you, cancels Ghost Wolf / Travel Form, or leaves
+  a vehicle.
 - Several mounts in a row = picked at random. "Summon Random Favorite Mount"
-  also works in Flying and Ground.
+  also works in the mount rows.
+- Characters that can't ride yet: mount rows are greyed out and your speed
+  spell becomes the default until they learn to ride.
+- Instant spells on Shift / Ctrl / Alt can be cast straight from a mount.
+- Settings are shared across characters, or per character if you switch.
 - Drag a slot to move it, hold Ctrl when you let go to copy, right-click to clear.
-- Each rule has an on/off checkbox.
+- Each rule has an on/off switch.
 - The settings window closes during combat and reopens afterwards.
+
+Retail
+------
+- Flying and Ground rows; Ground takes over where you can't fly.
+- Optional "Dismount while flying" (off by default).
+- Special zones: Ahn'Qiraj, Undermine (G-99), Vashj'ir (underwater).
+- Where mounting isn't allowed outdoors, the button uses your speed spell.
+
+Forever
+-------
+- One Mount row, used everywhere (no flying).
+- Mount items can be dragged from your bags into the Mount row.
+- Carrot on a Stick goes into trinket slot 2 while you mount and your old
+  trinket comes back when you dismount (switch on the General tab).
 
 Reporting a problem
 -------------------

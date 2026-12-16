@@ -1,6 +1,6 @@
 # One-Click Mount
 
-One action bar button that picks the right mount or movement spell for where you are. World of Warcraft Retail (Midnight).
+One action bar button that picks the right mount or movement spell for where you are. For World of Warcraft Retail (Midnight) and WoW Forever.
 
 Created by Lurx.
 
@@ -10,32 +10,54 @@ Created by Lurx.
   <img src="screenshots/hunter.png" alt="General tab on a Hunter: the combat spell switches to Aspect of the Cheetah automatically" width="32%">
 </p>
 
-*General tab · Locations tab · the same rules on a Hunter, where the combat spell switches to Aspect of the Cheetah by itself.*
+*Retail: General tab · Locations tab · the same rules on a Hunter, where the combat spell switches to Aspect of the Cheetah by itself.*
 
 ## Install
 
 1. Download the latest zip from [Releases](../../releases), or copy the `OneClickMount` folder from this repo.
-2. Put the `OneClickMount` folder in `World of Warcraft/_retail_/Interface/AddOns/`.
+2. Put the `OneClickMount` folder in your game's AddOns folder:
+   - **Retail:** `World of Warcraft/_retail_/Interface/AddOns/`
+   - **Forever:** `World of Warcraft/_forever_/Interface/AddOns/`
 3. Start WoW, or type `/reload` if it's already running.
 4. Type `/ocm`, drag your mounts into the rows, then drag the icon at the top right onto your action bar. You need one free character macro slot.
+
+The same files work in both games. The addon detects which one it's running in and shows only the rules that apply there.
 
 ## What the button does, in order
 
 1. **In combat or indoors:** your class speed spell (Ghost Wolf, Aspect of the Cheetah, Travel Form, Divine Steed...), picked automatically for your class and spec.
-2. **Holding Shift, Ctrl or Alt:** the mount in that row, such as a vendor or passenger mount.
-3. **Special zones:** Qiraji tanks in Ahn'Qiraj, the G-99 Breakneck in Undermine, underwater mounts while swimming in Vashj'ir.
+2. **Holding Shift, Ctrl or Alt:** whatever is in that row: a mount (such as a vendor or passenger mount), a spell or an item.
+3. **Special zones:** zone-specific mounts, such as the Qiraji tanks in Ahn'Qiraj.
 4. **Your own zones:** Locations tab, "Add current zone".
-5. **Otherwise:** your Flying mount where you can fly, your Ground mount elsewhere.
+5. **Otherwise:** your mount. On Retail that's your Flying mount where you can fly and your Ground mount elsewhere.
 
 ## Features
 
-- Drag mounts from the Mount Journal; several in one row are picked at random.
-- "Summon Random Favorite Mount" works in the Flying and Ground rows.
-- Flying only takes flying mounts, Ground only takes ground mounts, and modifier rows take anything.
-- Mounts a character can't use (wrong faction, not collected) are skipped automatically.
-- Drag slots to move them, hold Ctrl to copy, right-click to clear.
-- Every rule has an on/off checkbox.
-- The settings window closes during combat and reopens afterwards.
+### Everywhere
+
+- **One click ends what's active:** clicking again dismounts you, cancels Ghost Wolf or Travel Form, or leaves a vehicle.
+- **Mount rows:** drag mounts from the Mount Journal; several in one row are picked at random. "Summon Random Favorite Mount" works in the mount rows too.
+- **Mounts you can't use are skipped:** wrong faction, not collected, or not usable by this character yet.
+- **Characters that can't ride yet:** the mount rows are switched off and greyed out ("Can't ride yet"), and your speed spell becomes the button's default until the character learns to ride. Your settings come back as soon as it can ride.
+- **Instant spells from a mount:** if the spell on Shift, Ctrl or Alt is instant for you (like Ghost Wolf with the right talents), holding that key while mounted casts it in one click. Spells with a cast time still just dismount you.
+- **Shared or per-character settings:** settings are shared across your characters by default, and any character can switch to its own copy.
+- **Editing:** drag slots to move them, hold Ctrl to copy, right-click to clear. Every rule has an on/off switch.
+- **Combat-safe:** the settings window closes during combat and reopens afterwards.
+- **EllesmereUI:** if you use EllesmereUI, One-Click Mount gets its own section in EllesmereUI's options (`/ocm eui`), and the window follows your accent colour and font.
+
+### Retail
+
+- **Flying and Ground rows:** Flying takes only flying mounts, Ground takes only ground mounts, and modifier rows take anything. Where you can't fly, Ground takes over.
+- **Dismount while flying (optional):** off by default, so a click in the air never drops you out of the sky.
+- **Special zones:** Qiraji tanks in Ahn'Qiraj, the G-99 Breakneck in Undermine, and underwater mounts while swimming in Vashj'ir.
+- **No-mount areas:** outdoors where mounting isn't allowed (Trading Post, Lorewalking areas), the button switches to your class speed spell, and back when you leave.
+
+### Forever
+
+- **One Mount row:** there's no flying, so a single Mount row is used everywhere.
+- **Mount items:** the Mount row also accepts mount items dragged from your bags.
+- **Special zones:** Ahn'Qiraj, which also accepts Qiraji crystals from your bags.
+- **Carrot on a Stick:** when you start casting a mount and the carrot is in your bags, it goes into your second trinket slot, and your old trinket goes back when you dismount (or right after combat, if you dismount in combat). Switch it off on the General tab. It's greyed out when the carrot isn't in your bags.
 
 ## FAQ
 
@@ -45,7 +67,7 @@ A: One click can only cast one spell that triggers the global cooldown. A second
 **Q: Will moving into or out of one of my zones dismount me?**
 A: No. Zone rules only change which mount the button picks, so the new mount is used the next time you mount. Special zones work the same way, with one catch: zone-locked mounts like the G-99 or the Qiraji tanks only work in their zone, so the game itself may dismount you when you leave it.
 
-**Q: Can I put more than 4 mounts in a rule, or a flying mount in Ground?**
+**Q: Can I put more than 4 mounts in a rule, or a flying mount in Ground (Retail)?**
 A: Yes, through your Mount Journal favorites. Mark the mounts you want as favorites, then drop "Summon Random Favorite Mount" into the row. It picks from all your favorites, however many you have: in Flying it picks a flying favorite, and everywhere else (including Ground) it picks any favorite, flying mounts included.
 
 ## Reporting a bug
