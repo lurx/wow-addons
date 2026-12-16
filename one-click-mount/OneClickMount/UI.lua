@@ -588,6 +588,12 @@ local function CreateSlot(w, index, x, y)
   return b
 end
 
+-- Why a row's switch can't be used right now (nil when it can).
+local function RowLocked(row)
+  if row.needsRiding and not ns.CanRide() then return "Can't ride yet" end
+  if row.unavailable then return row.unavailable() end
+end
+
 local function CreateRow(parent, y, nSlots, removable, first, compact)
   local w = { parent = parent, slots = {} }
   local mid = y - (compact and SUB_H or ROW_H) / 2 -- vertical centre of the row
@@ -597,7 +603,7 @@ local function CreateRow(parent, y, nSlots, removable, first, compact)
 
   -- Flip this row's rule (used by the EllesmereUI switch).
   function w.Toggle()
-    if InCombatLockdown() or not w.row or (w.row.needsRiding and not ns.CanRide()) then return end
+    if InCombatLockdown() or not w.row or RowLocked(w.row) then return end
     local on = not w.row.isOn()
     PlaySound(on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
     w.row.setOn(on)
@@ -617,7 +623,7 @@ local function CreateRow(parent, y, nSlots, removable, first, compact)
   w.check:SetSize(compact and 20 or 26, compact and 20 or 26)
   w.check:SetPoint("LEFT", parent, "TOPLEFT", PAD - 4 + indent, mid)
   w.check:SetScript("OnClick", function(self)
-    if InCombatLockdown() or not w.row or (w.row.needsRiding and not ns.CanRide()) then
+    if InCombatLockdown() or not w.row or RowLocked(w.row) then
       self:SetChecked(not self:GetChecked())
       return
     end
@@ -737,7 +743,7 @@ local function RefreshRow(w, row, active)
     b:SetShown(i <= #list + 1)
   end
 
-  local locked = row.needsRiding and not ns.CanRide()
+  local locked = RowLocked(row)
   local enabled = row.isOn() and not locked
   w.check:SetEnabled(not locked)
   if w.switch then
@@ -751,7 +757,7 @@ local function RefreshRow(w, row, active)
   w.hint:SetText(active and "|cff40ff40Active here|r" or row.hint)
   if not enabled then
     w.label:SetTextColor(0.5, 0.5, 0.5)
-    note = locked and "Can't ride yet" or "Off"
+    note = locked or "Off"
   elseif active then
     w.label:SetTextColor(0.25, 1, 0.25)
   else
@@ -810,6 +816,7 @@ local GENERAL = {
   {
     label = "Carrot on a Stick", hint = "worn while mounted", slots = 0, compact = true,
     carrot = true, group = "mounts",
+    unavailable = function() if not ns.HasCarrot() then return "Not in bags" end end,
     list = function() return {} end,
     isOn = function() return ns.CarrotEnabled() end,
     setOn = function(v) ns.SetCarrotEnabled(v) end,

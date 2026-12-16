@@ -187,6 +187,23 @@ local function SpellIcon(id)
   if GetSpellTexture then return GetSpellTexture(id) end
 end
 
+-- Instant cast (no cast bar) right now, with your talents. Mount spells never
+-- count. Used to let modifier spells fire straight from a mount.
+local function IsInstantSpell(id)
+  if not id then return false end
+  if C_MountJournal and C_MountJournal.GetMountFromSpell
+      and C_MountJournal.GetMountFromSpell(id) then return false end
+  local castTime
+  if C_Spell and C_Spell.GetSpellInfo then
+    local info = C_Spell.GetSpellInfo(id)
+    castTime = info and info.castTime
+  elseif GetSpellInfo then
+    castTime = select(4, GetSpellInfo(id))
+  end
+  return castTime == 0
+end
+ns.IsInstantSpell = IsInstantSpell
+
 local function Known(id)
   if IsPlayerSpell and IsPlayerSpell(id) then return true end
   if IsSpellKnown and IsSpellKnown(id) then return true end
@@ -645,8 +662,18 @@ function ns.BuildBody()
   end
   if speed then add(Clause(COMBAT, speed)) end
 
+  -- Instant modifier spells (Ghost Wolf with talents, Blink...) also work
+  -- while mounted: casting one dismounts you and casts it in one click.
+  -- Cast-time spells, mounts and items stay blocked while mounted.
+  local mountedMods = {}
   for _, m in ipairs({ "shift", "ctrl", "alt" }) do
-    if on(m) then add(Clause("[mod:" .. m .. "]", Pick(ns.Slots(m)))) end
+    if on(m) then
+      local e = Pick(ns.Slots(m))
+      add(Clause("[mod:" .. m .. "]", e))
+      if e and e.kind == "spell" and IsInstantSpell(e.id) then
+        mountedMods[#mountedMods + 1] = Clause("[mounted,mod:" .. m .. "]", e)
+      end
+    end
   end
 
   -- A location rule replaces Flying/Ground here; modifiers and combat still win.
@@ -701,10 +728,11 @@ function ns.BuildBody()
   -- flying (glides, fall-damage achievements).
   local airDrop = ns.HAS_FLYING and ns.AllowFlyingDismount()
   local head = airDrop and "" or "[flying];"
-  if defaultName then
-    table.insert(clauses, 1, { "[mounted]", defaultName })
-  else
-    head = head .. "[mounted];"
+  -- Order while mounted: instant modifier spells first, then the plain
+  -- "[mounted]" clause that dismounts (or does nothing).
+  table.insert(clauses, 1, { "[mounted]", defaultName or "" })
+  for i = #mountedMods, 1, -1 do table.insert(clauses, 1, mountedMods[i]) end
+  if not defaultName then
     lines[#lines + 1] = airDrop and "/dismount [mounted]" or "/dismount [mounted,noflying]"
   end
   if #clauses > 0 then lines[#lines + 1] = "/cast " .. head .. JoinClauses(clauses) end
@@ -809,7 +837,7 @@ for _, name in ipairs({
   "TRAIT_CONFIG_UPDATED", "NEW_MOUNT_ADDED", "COMPANION_UPDATE",
   "PLAYER_MOUNT_DISPLAY_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED",
   "ZONE_CHANGED_INDOORS", "CVAR_UPDATE", "PLAYER_CONTROL_GAINED",
-  "MOUNT_JOURNAL_USABILITY_CHANGED",
+  "MOUNT_JOURNAL_USABILITY_CHANGED", "CHARACTER_POINTS_CHANGED",
 }) do Reg(name) end
 
 local function MarkReady()
@@ -909,6 +937,11 @@ local function ItemCount(id)
   return GetItemCount and GetItemCount(id) or 0
 end
 
+-- In your bags or already worn.
+function ns.HasCarrot()
+  return ItemCount(CARROT) > 0 or (IsEquippedItem and IsEquippedItem(CARROT)) or false
+end
+
 local function IsMountSpell(spellID)
   return spellID and C_MountJournal and C_MountJournal.GetMountFromSpell
     and C_MountJournal.GetMountFromSpell(spellID) ~= nil
@@ -953,8 +986,17 @@ carrot:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
 carrot:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 carrot:RegisterEvent("PLAYER_REGEN_ENABLED")
 carrot:RegisterEvent("PLAYER_ENTERING_WORLD")
+carrot:RegisterEvent("BAG_UPDATE_DELAYED")
+local hadCarrot
 carrot:SetScript("OnEvent", function(_, event, _, _, spellID)
-  if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+  if event == "BAG_UPDATE_DELAYED" then
+    -- The settings switch locks/unlocks when the carrot comes or goes.
+    local has = ns.HasCarrot()
+    if has ~= hadCarrot then
+      hadCarrot = has
+      if ns.RefreshUI then ns.RefreshUI() end
+    end
+  elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
     if IsMountSpell(spellID) then PutCarrotOn() end
   elseif event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
     -- The mount cast didn't happen: put the old trinket back.
