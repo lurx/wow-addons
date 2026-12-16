@@ -15,6 +15,9 @@ if INTERFACE >= 100000 then ns.GAME = "Retail"
 elseif INTERFACE >= 16000 and INTERFACE < 20000 then ns.GAME = "Forever"
 elseif INTERFACE < 20000 then ns.GAME = "Classic Era"
 else ns.GAME = "Classic" end
+-- Ahn'Qiraj isn't open in Forever yet, so its special-zone row is hidden there
+-- and the AQ zone rule never fires. Set this to true for Forever once AQ opens.
+ns.HAS_AQ = ns.GAME ~= "Forever"
 
 
 -- Mount type IDs that can fly (steady flight and skyriding variants).
@@ -525,7 +528,7 @@ end
 function ns.LocationPick()
   local L = ns.LocDB()
   local instanceID = select(8, GetInstanceInfo())
-  if L.presets.aq.enabled and instanceID == AQ_INSTANCE then
+  if ns.HAS_AQ and L.presets.aq.enabled and instanceID == AQ_INSTANCE then
     local e = Pick(L.presets.aq.slots, "loc:aq") or RandomTank()
     if e then return e, "aq" end
   end
@@ -548,7 +551,7 @@ end
 function ns.LocationHere()
   local L = ns.LocDB()
   local here = {}
-  if select(8, GetInstanceInfo()) == AQ_INSTANCE then here.aq = true end
+  if ns.HAS_AQ and select(8, GetInstanceInfo()) == AQ_INSTANCE then here.aq = true end
   local chain = MapChain()
   if not ns.CLASSIC_RULES then
     if chain[UNDERMINE_MAP] or ns.G99Active() then here.undermine = true end

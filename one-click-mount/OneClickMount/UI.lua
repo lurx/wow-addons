@@ -829,7 +829,7 @@ local GENERAL = {
       return (e and ns.EntryInfo(e)) or "None for your class"
     end,
   }),
-  GeneralRow("shift", "Shift", "Vendor, passenger...", 4),
+  GeneralRow("shift", "Shift", ns.CLASSIC_RULES and "Anything" or "Vendor, passenger...", 4),
   GeneralRow("ctrl", "Ctrl", "Anything", 4),
   GeneralRow("alt", "Alt", "Anything", 4),
 }
@@ -961,6 +961,12 @@ if ns.CLASSIC_RULES then
   end
   PRESETS[1].emptyHint = "Drop a Qiraji battle tank here, from the Mount Journal or your bags."
 end
+-- Ahn'Qiraj isn't open in Forever yet (see ns.HAS_AQ in Core.lua).
+if not ns.HAS_AQ then
+  for i = #PRESETS, 1, -1 do
+    if PRESETS[i].locKey == "aq" then table.remove(PRESETS, i) end
+  end
+end
 
 local function CustomRow(i, rule)
   return {
@@ -978,12 +984,17 @@ end
 -- Locations page: Special zones and Your zones cards.
 local function BuildLocations(parent)
   local v = { frame = parent, presets = {}, custom = {} }
-  local presetCard = CreateCard(parent, 0, #PRESETS, "Special zones")
-  for r = 1, #PRESETS do
-    v.presets[r] = CreateRow(presetCard, RowY(r), PRESETS[r].slots, false, r == 1)
+  -- No special zones in this game (Forever, for now): skip that card.
+  local zonesY = 0
+  if #PRESETS > 0 then
+    local presetCard = CreateCard(parent, 0, #PRESETS, "Special zones")
+    for r = 1, #PRESETS do
+      v.presets[r] = CreateRow(presetCard, RowY(r), PRESETS[r].slots, false, r == 1)
+    end
+    zonesY = presetCard.bottom - GAP
   end
 
-  local zonesCard = CreateCard(parent, presetCard.bottom - GAP, ns.MAX_CUSTOM, "Your zones")
+  local zonesCard = CreateCard(parent, zonesY, ns.MAX_CUSTOM, "Your zones")
 
   local addBtn = CreateFrame("Button", nil, zonesCard, "UIPanelButtonTemplate")
   addBtn:SetSize(150, 22)
@@ -1030,7 +1041,8 @@ local function BuildLocations(parent)
   v.empty:SetPoint("TOPRIGHT", -PAD, RowY(1) - 6)
   v.empty:SetJustifyH("LEFT")
   v.empty:SetTextColor(0.6, 0.6, 0.6)
-  v.empty:SetText("Stand in a zone and press Add current zone to give it its own mounts. Zone rules beat Flying and Ground; Shift, Ctrl, Alt and Combat still work everywhere.")
+  v.empty:SetText("Stand in a zone and press Add current zone to give it its own mounts. Zone rules beat "
+    .. (ns.HAS_FLYING and "Flying and Ground" or "Mount") .. "; Shift, Ctrl, Alt and Combat still work everywhere.")
   SkinText(v.empty)
 
   function v:Refresh()

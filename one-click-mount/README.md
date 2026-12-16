@@ -26,8 +26,8 @@ The same files work in both games. The addon detects which one it's running in a
 ## What the button does, in order
 
 1. **In combat or indoors:** your class speed spell (Ghost Wolf, Aspect of the Cheetah, Travel Form, Divine Steed...), picked automatically for your class and spec.
-2. **Holding Shift, Ctrl or Alt:** whatever is in that row: a mount (such as a vendor or passenger mount), a spell or an item.
-3. **Special zones:** zone-specific mounts, such as the Qiraji tanks in Ahn'Qiraj.
+2. **Holding Shift, Ctrl or Alt:** whatever is in that row: a mount, a spell or an item. On Retail that's handy for vendor or passenger mounts.
+3. **Special zones (Retail):** zone-specific mounts, such as the Qiraji tanks in Ahn'Qiraj.
 4. **Your own zones:** Locations tab, "Add current zone".
 5. **Otherwise:** your mount. On Retail that's your Flying mount where you can fly and your Ground mount elsewhere.
 
@@ -56,7 +56,7 @@ The same files work in both games. The addon detects which one it's running in a
 
 - **One Mount row:** there's no flying, so a single Mount row is used everywhere.
 - **Mount items:** the Mount row also accepts mount items dragged from your bags.
-- **Special zones:** Ahn'Qiraj, which also accepts Qiraji crystals from your bags.
+- **No special zones yet:** Ahn'Qiraj isn't open in Forever, so the Locations tab shows only your own zones. The Ahn'Qiraj row comes back once it opens.
 - **Carrot on a Stick:** when you start casting a mount and the carrot is in your bags, it goes into your second trinket slot, and your old trinket goes back when you dismount (or right after combat, if you dismount in combat). Switch it off on the General tab. It's greyed out when the carrot isn't in your bags.
 
 ## FAQ

@@ -25,7 +25,8 @@ What the button does, in order
 1. In combat or indoors: your class speed spell (Ghost Wolf, Aspect of the
    Cheetah, Travel Form, Divine Steed, ...), picked automatically.
 2. Holding Shift / Ctrl / Alt: whatever is in that row (mount, spell, item).
-3. Special zones (Ahn'Qiraj, and on Retail also Undermine and Vashj'ir).
+   On Retail that's handy for vendor or passenger mounts.
+3. Special zones (Retail): Ahn'Qiraj, Undermine and Vashj'ir.
 4. Your own zone rules (Locations tab > Add current zone).
 5. Otherwise: your mount (on Retail, Flying where you can fly, else Ground).
 
@@ -56,6 +57,8 @@ Forever
 - Mount items can be dragged from your bags into the Mount row.
 - Carrot on a Stick goes into trinket slot 2 while you mount and your old
   trinket comes back when you dismount (switch on the General tab).
+- No special zones yet: Ahn'Qiraj isn't open in Forever, so the Locations
+  tab shows only your own zones.
 
 Reporting a problem
 -------------------
