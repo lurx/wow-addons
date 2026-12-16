@@ -36,6 +36,7 @@ Tips
 
 Reporting a problem
 -------------------
+Open an issue on GitHub: https://github.com/lurx/wow-addons/issues
 Please include:
 - what you clicked, where you were, and what happened
 - the output of /ocm debug

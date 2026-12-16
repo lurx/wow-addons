@@ -50,7 +50,7 @@ A: Yes, through your Mount Journal favorites. Mark the mounts you want as favori
 
 ## Reporting a bug
 
-Open an issue with:
+Found a bug? [Open an issue on GitHub](https://github.com/lurx/wow-addons/issues) with:
 - what you clicked, where you were, and what happened
 - the output of `/ocm debug`
 - any Lua error text (turn errors on with `/console scriptErrors 1`)
