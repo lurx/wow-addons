@@ -12,15 +12,6 @@ Created by Lurx.
 
 *Retail: General tab · Locations tab · the same rules on a Hunter, where the combat spell switches to Aspect of the Cheetah by itself.*
 
-<p>
-  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Carrot on a Stick, Combat / indoors, and Shift, Ctrl and Alt" width="24%">
-  <img src="screenshots/forever-default-locations.png" alt="Forever, Locations tab: your own zones, with a Mulgore rule" width="24%">
-  <img src="screenshots/forever-ellesmere-general.png" alt="Forever, General tab with the EllesmereUI skin" width="24%">
-  <img src="screenshots/forever-ellesmere-locations.png" alt="Forever, Locations tab with the EllesmereUI skin" width="24%">
-</p>
-
-*Forever: General and Locations tabs, in the default look and with EllesmereUI.*
-
 ## Install
 
 1. Download the latest zip from [Releases](../../releases), or copy the `OneClickMount` folder from this repo.
@@ -52,7 +43,6 @@ The same files work in both games. The addon detects which one it's running in a
 - **Shared or per-character settings:** settings are shared across your characters by default, and any character can switch to its own copy.
 - **Editing:** drag slots to move them, hold Ctrl to copy, right-click to clear. Every rule has an on/off switch.
 - **Combat-safe:** the settings window closes during combat and reopens afterwards.
-- **EllesmereUI:** if you use EllesmereUI, One-Click Mount gets its own section in EllesmereUI's options (`/ocm eui`), and the window follows your accent colour and font.
 
 ### Retail
 
@@ -63,10 +53,26 @@ The same files work in both games. The addon detects which one it's running in a
 
 ### Forever
 
+<p>
+  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Carrot on a Stick, Combat / indoors, and Shift, Ctrl and Alt" width="40%">
+  <img src="screenshots/forever-default-locations.png" alt="Forever, Locations tab: your own zones, with a Mulgore rule" width="40%">
+</p>
+
 - **One Mount row:** there's no flying, so a single Mount row is used everywhere.
 - **Mount items:** the Mount row also accepts mount items dragged from your bags.
 - **No special zones yet:** Ahn'Qiraj isn't open in Forever, so the Locations tab shows only your own zones. The Ahn'Qiraj row comes back once it opens.
 - **Carrot on a Stick:** when you start casting a mount and the carrot is in your bags, it goes into your second trinket slot, and your old trinket goes back when you dismount (or right after combat, if you dismount in combat). Switch it off on the General tab. It's greyed out when the carrot isn't in your bags.
+
+### EllesmereUI
+
+<p>
+  <img src="screenshots/forever-ellesmere-general.png" alt="General tab with the EllesmereUI skin (Forever)" width="40%">
+  <img src="screenshots/forever-ellesmere-locations.png" alt="Locations tab with the EllesmereUI skin (Forever)" width="40%">
+</p>
+
+- **Its own options section:** One-Click Mount gets a section in EllesmereUI's options, with the same General and Locations pages and a drag-to-bar button (`/ocm eui` opens it).
+- **Matching look:** the One-Click Mount window uses EllesmereUI-style switches in your accent colour, and all text follows your EllesmereUI Global Font, live.
+- **Optional:** without EllesmereUI, the addon uses the game's own look. It works the same in Retail and Forever.
 
 ## FAQ
 
