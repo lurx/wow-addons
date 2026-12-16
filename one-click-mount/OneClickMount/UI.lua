@@ -379,6 +379,28 @@ local function EntryFromCursor()
   end
 end
 
+-- What this character sees of a saved row. Entries it doesn't have (another
+-- class's spell, an item it doesn't carry, a mount it can't ride) stay saved
+-- for the characters that do, but are hidden here. Each row keeps one view
+-- table, so edits made to it are written back to the saved list by SaveView.
+local function ViewList(row, real)
+  local view = row._view or {}
+  row._view, row._real, row._hidden = view, real, {}
+  wipe(view)
+  for _, e in ipairs(real) do
+    if ns.ForChar(e) then view[#view + 1] = e else row._hidden[#row._hidden + 1] = e end
+  end
+  return view
+end
+
+local function SaveView(row)
+  if not (row and row._view and row._real) then return end
+  local real = row._real
+  wipe(real)
+  for _, e in ipairs(row._hidden) do real[#real + 1] = e end
+  for _, e in ipairs(row._view) do real[#real + 1] = e end
+end
+
 local function Changed()
   ns.Rebuild()
   ns.RefreshUI()
@@ -406,7 +428,9 @@ local function Drop(row, index)
     return
   end
   ClearCursor()
+  if e.kind == "spell" then e.class = ns.PLAYER_CLASS end
   list[index] = e
+  SaveView(row)
   Changed()
   if msg then ns.SetStatus(msg, true) end
 end
@@ -415,6 +439,7 @@ local function Clear(row, index)
   local list = row and row.list()
   if list and list[index] then
     table.remove(list, index)
+    SaveView(row)
     Changed()
   end
 end
@@ -463,7 +488,7 @@ local function Refuse(msg)
 end
 
 local function Clone(e)
-  return { kind = e.kind, id = e.id, name = e.name }
+  return { kind = e.kind, id = e.id, name = e.name, class = e.class }
 end
 
 -- Move (or copy) entry from one slot to another, following each row's rules.
@@ -498,6 +523,8 @@ local function MoveEntry(src, srcIdx, dst, dstIdx, copy)
     table.remove(srcList, srcIdx)
     table.insert(dstList, e)
   end
+  SaveView(src)
+  if dst ~= src then SaveView(dst) end
   Changed()
 end
 
@@ -790,14 +817,16 @@ end
 
 local function GeneralRow(key, label, hint, slots, opts)
   opts = opts or {}
-  return {
+  local row
+  row = {
     label = label, hint = hint, slots = slots, acceptKey = key,
     auto = opts.auto and key or nil, emptyHint = opts.emptyHint,
-    list = function() return ns.Slots(key) end,
+    list = function() return ViewList(row, ns.Slots(key)) end,
     isOn = function() return ns.IsEnabled(key) end,
     setOn = function(v) ns.SetEnabled(key, v) end,
     note = opts.note or PoolNote(""),
   }
+  return row
 end
 
 local GENERAL = {
@@ -930,19 +959,21 @@ local function BuildGeneral(parent)
 end
 
 local function PresetRow(key, label, hint, slots, opts)
-  return {
+  local row
+  row = {
     label = label, hint = hint, slots = slots, acceptKey = opts.acceptKey, emptyHint = opts.emptyHint,
     list = function()
       local p = ns.LocDB().presets[key]
       if slots == 0 then return {} end
       p.slots = p.slots or {}
-      return p.slots
+      return ViewList(row, p.slots)
     end,
     isOn = function() return ns.LocDB().presets[key].enabled end,
     setOn = function(v) ns.LocDB().presets[key].enabled = v and true or false end,
     note = opts.note,
     locKey = key,
   }
+  return row
 end
 
 local PRESETS = {
@@ -983,16 +1014,18 @@ if not ns.HAS_AQ then
 end
 
 local function CustomRow(i, rule)
-  return {
+  local row
+  row = {
     label = rule.name or ("Zone " .. rule.mapID), hint = "Any mount", slots = 4, acceptKey = "custom",
     emptyHint = "Drop a mount for this zone.",
-    list = function() rule.slots = rule.slots or {}; return rule.slots end,
+    list = function() rule.slots = rule.slots or {}; return ViewList(row, rule.slots) end,
     isOn = function() return rule.enabled ~= false end,
     setOn = function(v) rule.enabled = v and true or false end,
     note = PoolNote("Add a mount"),
     onRemove = function() table.remove(ns.LocDB().custom, i) end,
     locKey = "custom:" .. i,
   }
+  return row
 end
 
 -- Locations page: Special zones and Your zones cards.

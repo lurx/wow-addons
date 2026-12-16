@@ -213,6 +213,36 @@ local function Known(id)
   return false
 end
 
+ns.PLAYER_CLASS = select(2, UnitClass("player"))
+
+local function HasItem(id)
+  local n = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id))
+    or (GetItemCount and GetItemCount(id)) or 0
+  if n > 0 then return true end
+  if IsEquippedItem and IsEquippedItem(id) then return true end
+  if PlayerHasToy and PlayerHasToy(id) then return true end
+  return false
+end
+
+-- Does this character have this entry? Settings are shared across characters,
+-- so a row can hold another class's spell (Ghost Wolf, Blink), an item this
+-- character doesn't carry, or a mount it can't ride. Those stay saved for the
+-- characters that have them, but are hidden here and never go in the macro.
+-- A spell counts if it's known, or if a character of this class added it
+-- (so Blink stays on a mage whose talents replace it with Shimmer).
+function ns.ForChar(e)
+  if not e then return false end
+  if e.kind == "spell" then
+    return Known(e.id) or (e.class ~= nil and e.class == ns.PLAYER_CLASS)
+  elseif e.kind == "item" then
+    return HasItem(e.id)
+  elseif e.kind == "mount" then
+    if not (C_MountJournal and C_MountJournal.GetMountInfoByID) then return true end
+    return (ns.MountForChar(e.id)) and true or false
+  end
+  return true
+end
+
 function ns.MountInfo(id)
   if not (id and C_MountJournal and C_MountJournal.GetMountInfoByID) then return end
   local name, spellID, icon, _, _, _, isFavorite, _, _, shouldHide, isCollected =
@@ -340,7 +370,8 @@ end
 local function Pick(list, rowKey)
   local now, ok = {}, {}
   for _, e in ipairs(list) do
-    if ns.EntryInfo(e) and (not rowKey or ns.Accepts(rowKey, e)) then
+    if ns.EntryInfo(e) and (not rowKey or ns.Accepts(rowKey, e))
+      and (e.kind == "mount" or ns.ForChar(e)) then
       local valid, usableNow = true, true
       if e.kind == "mount" then valid, usableNow = ns.MountForChar(e.id) end
       if valid then
