@@ -12,6 +12,15 @@ Created by Lurx.
 
 *Retail: General tab · Locations tab · the same rules on a Hunter, where the combat spell switches to Aspect of the Cheetah by itself.*
 
+<p>
+  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Carrot on a Stick, Combat / indoors, and Shift, Ctrl and Alt" width="24%">
+  <img src="screenshots/forever-default-locations.png" alt="Forever, Locations tab: your own zones, with a Mulgore rule" width="24%">
+  <img src="screenshots/forever-ellesmere-general.png" alt="Forever, General tab with the EllesmereUI skin" width="24%">
+  <img src="screenshots/forever-ellesmere-locations.png" alt="Forever, Locations tab with the EllesmereUI skin" width="24%">
+</p>
+
+*Forever: General and Locations tabs, in the default look and with EllesmereUI.*
+
 ## Install
 
 1. Download the latest zip from [Releases](../../releases), or copy the `OneClickMount` folder from this repo.
