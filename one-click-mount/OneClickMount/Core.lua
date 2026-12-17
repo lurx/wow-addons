@@ -933,6 +933,11 @@ SlashCmdList.ONECLICKMOUNT = function(msg)
     if ns.DebugGear then ns.DebugGear() end
     return
   end
+  if msg == "gear trace" then
+    ns.gearTrace = not ns.gearTrace
+    print("|cff66ccffOne-Click Mount:|r riding gear trace " .. (ns.gearTrace and "on" or "off") .. ".")
+    return
+  end
   if msg == "eui" then
     if EllesmereUI and EllesmereUI.OpenPlugin and EllesmereUI.OpenPlugin(ADDON) then return end
     print("|cff66ccffOne-Click Mount:|r EllesmereUI isn't loaded.")
@@ -1193,6 +1198,10 @@ local function PutGearOn()
           else
             swaps[slot].item = e.id
           end
+          if ns.gearTrace then
+            print(("|cff66ccffOCM gear %.1f:|r equip %s -> slot %d (casting: %s)"):format(GetTime(),
+              tostring(e.name or e.id), slot, tostring((UnitCastingInfo and UnitCastingInfo("player")) or "no")))
+          end
           ns.EquipItem(e.link or e.id, slot)
           break
         end
@@ -1273,6 +1282,9 @@ gear:RegisterEvent("BAG_UPDATE_DELAYED")
 gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local hadGear
 gear:SetScript("OnEvent", function(_, event)
+  if ns.gearTrace and event ~= "BAG_UPDATE_DELAYED" and event ~= "GET_ITEM_INFO_RECEIVED" then
+    print(("|cff66ccffOCM gear %.1f:|r %s, mounted: %s"):format(GetTime(), event, tostring(IsMounted())))
+  end
   if event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED" then
     -- The row's switch locks/unlocks when your riding gear comes or goes.
     local has = ns.HasCarrot()
