@@ -1417,8 +1417,15 @@ if EllesmereUI and EllesmereUI.RegisterPlugin then
           -- EllesmereUI's search runs builders once in a hidden pass: build nothing then.
           if EllesmereUI.IsSearchPrebuild and EllesmereUI.IsSearchPrebuild() then return 0 end
           local holder = CreateFrame("Frame", nil, parent)
-          holder:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, yOffset - 8)
-          holder:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, yOffset - 8)
+          -- EllesmereUI's options window is scaled down, which made our rows,
+          -- slots and text smaller than in our own window. Scale our page back
+          -- up to our own window's size (it still follows EllesmereUI's
+          -- Window Scale slider after that). Offsets below are in our units.
+          local k = UIParent:GetEffectiveScale() / parent:GetEffectiveScale()
+          k = math.max(1, math.min(k, 1.6))
+          holder:SetScale(k)
+          holder:SetPoint("TOPLEFT", parent, "TOPLEFT", 12 / k, (yOffset - 8) / k)
+          holder:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12 / k, (yOffset - 8) / k)
           -- Top bar: who you are, status, and the drag-to-bar button.
           local bar = CreateFrame("Frame", nil, holder)
           bar:SetPoint("TOPLEFT")
@@ -1435,7 +1442,7 @@ if EllesmereUI and EllesmereUI.RegisterPlugin then
           holder:HookScript("OnShow", function() ApplyFonts(); ns.Rebuild(); ns.RefreshUI() end)
           ns.Rebuild()
           ns.RefreshUI()
-          return math.abs(yOffset) + 8 + height
+          return math.abs(yOffset) + 8 + height * k
         end,
         onPageCacheRestore = function() ApplyFonts(); ns.Rebuild(); ns.RefreshUI() end,
       },
