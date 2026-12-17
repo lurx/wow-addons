@@ -571,22 +571,41 @@ function ns.ContinentZones()
   return out
 end
 
--- Zones by landscape, by English zone name (a best guess; zones not in the
--- game you're playing are left out). Add zones or types here.
+-- Zones by biome, from Wowhead's Forever biome guide (open-world zones and
+-- cities; dungeons are left out). Matched by English zone name, so zones not
+-- in the game you're playing are skipped. Volcanic has no confirmed zones yet.
+-- https://www.wowhead.com/forever/guide/biomes-overview-guide
 local BIOMES = {
-  { "Desert", { "Tanaris", "Silithus", "Badlands", "Desolace", "Thousand Needles", "Durotar" } },
-  { "Forest", { "Elwynn Forest", "Duskwood", "Ashenvale", "Teldrassil", "Darkshore", "Felwood",
-    "Feralas", "Silverpine Forest", "Tirisfal Glades", "Moonglade" } },
-  { "Grassland", { "Mulgore", "The Barrens", "Westfall", "Arathi Highlands", "Redridge Mountains" } },
-  { "Jungle", { "Stranglethorn Vale", "Un'Goro Crater" } },
-  { "Mountains", { "Stonetalon Mountains", "Alterac Mountains", "Loch Modan", "Hillsbrad Foothills",
-    "The Hinterlands", "Azshara" } },
-  { "Plagued", { "Eastern Plaguelands", "Western Plaguelands", "Deadwind Pass" } },
-  { "Snow", { "Winterspring", "Dun Morogh" } },
-  { "Swamp", { "Swamp of Sorrows", "Dustwallow Marsh", "Wetlands" } },
-  { "Volcanic", { "Burning Steppes", "Searing Gorge", "Blasted Lands" } },
+  { "Desert", { "Badlands", "Blasted Lands", "The Barrens", "Desolace", "Durotar", "Gates of Ahn'Qiraj",
+    "Orgrimmar", "Silithus", "Tanaris", "Thousand Needles" } },
+  { "Forest and Grassland", { "Arathi Highlands", "Booty Bay", "Dun Morogh", "Duskwood",
+    "Eastern Plaguelands", "Elwynn Forest", "Hillsbrad Foothills", "The Hinterlands", "Loch Modan",
+    "Redridge Mountains", "Riverglades", "Silverpine Forest", "Stormwind City", "Stranglethorn Vale",
+    "Swamp of Sorrows", "Tirisfal Glades", "Western Plaguelands", "Westfall", "Wetlands",
+    "Ashenvale", "Azshara", "Darkshore", "Darnassus", "Dustwallow Marsh", "Felwood", "Feralas",
+    "Moonglade", "Mount Hyjal", "Mulgore", "Shen'dralas", "Stonetalon Mountains", "Teldrassil",
+    "Thalanaar", "Un'Goro Crater", "Winterspring", "Zephras Isle", "Darkspear Islands" } },
+  { "Marsh and Swamp", { "Riverglades", "Swamp of Sorrows", "Wetlands", "Darkshore",
+    "Dustwallow Marsh", "Feralas", "Un'Goro Crater" } },
+  { "Wasteland", { "Badlands", "Blasted Lands", "Burning Steppes", "Deadwind Pass",
+    "Eastern Plaguelands", "Searing Gorge", "Silverpine Forest", "Tirisfal Glades", "Undercity",
+    "Western Plaguelands", "Westfall", "The Barrens", "Desolace", "Durotar", "Felwood", "Orgrimmar",
+    "Shen'dralas", "Silithus", "Tanaris" } },
+  { "Snowy", { "Alterac Mountains", "Dun Morogh", "Winterspring" } },
+  { "Mountainous", { "Alterac Mountains", "Arathi Highlands", "Badlands", "Blackrock Mountain",
+    "Burning Steppes", "Deadwind Pass", "Dun Morogh", "Hillsbrad Foothills", "The Hinterlands",
+    "Loch Modan", "Redridge Mountains", "Searing Gorge", "Stranglethorn Vale", "Azshara", "The Barrens",
+    "Mount Hyjal", "Mulgore", "Stonetalon Mountains", "Thousand Needles", "Thunder Bluff",
+    "Winterspring", "Zephras Isle" } },
+  { "Haunted", { "Deadwind Pass", "Duskwood", "Eastern Plaguelands", "Silverpine Forest",
+    "Swamp of Sorrows", "Tirisfal Glades", "Undercity", "Western Plaguelands", "Felwood",
+    "Shen'dralas" } },
+  { "Cavernous", { "Ironforge", "Undercity" } },
+  { "Stronghold or City", { "Blackrock Mountain", "Booty Bay", "Ironforge", "Stormwind City",
+    "Undercity", "Darnassus", "Everlook", "Gadgetzan", "Gates of Ahn'Qiraj", "Orgrimmar",
+    "Thunder Bluff" } },
+  { "Volcanic", {} },
 }
-
 function ns.BiomeZones(continents)
   local byName = {}
   for _, c in ipairs(continents or ns.ContinentZones()) do
