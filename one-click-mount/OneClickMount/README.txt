@@ -27,7 +27,8 @@ What the button does, in order
 2. Holding Shift / Ctrl / Alt: whatever is in that row (mount, spell, item).
    On Retail that's handy for vendor or passenger mounts.
 3. Special zones (Retail): Ahn'Qiraj, Undermine and Vashj'ir.
-4. Your own zone rules (Locations tab > Add current zone).
+4. Your own zone rules (Locations tab > Add zone: current zone, any zone
+   by continent, or zones by type, like all deserts).
 5. Otherwise: your mount (on Retail, Flying where you can fly, else Ground).
 
 Everywhere
@@ -59,7 +60,7 @@ Forever
   Stick, spurred boots...) into this row. It's worn while you ride, and your
   own gear comes back when you dismount.
 - Riding gear dropped into one of Your zones is worn only in that zone
-  (e.g. The Desert Rose in Tanaris).
+  (e.g. The Desert Rose in "Desert zones").
 - No special zones yet: Ahn'Qiraj isn't open in Forever, so the Locations
   tab shows only your own zones.
 

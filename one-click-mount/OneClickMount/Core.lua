@@ -490,20 +490,120 @@ function ns.SpecialZoneHere()
   if here.vashjir then return "Vashj'ir" end
 end
 
+-- Does a zone rule cover where you are? A rule is one zone (mapID) or a
+-- group of zones (mapIDs, e.g. "Desert zones").
+function ns.RuleCovers(rule, chain)
+  if rule.mapIDs then
+    for _, id in ipairs(rule.mapIDs) do
+      if chain[id] then return true end
+    end
+    return false
+  end
+  return chain[rule.mapID] and true or false
+end
+
+-- Is there already a rule for exactly this zone, or this group?
+function ns.HasZoneRule(id, name)
+  for _, r in ipairs(ns.LocDB().custom) do
+    if id and r.mapID == id then return true end
+    if name and r.mapIDs and r.name == name then return true end
+  end
+  return false
+end
+
+-- Add a rule for one zone (ids = { mapID }) or a group of zones.
+function ns.AddZoneRule(ids, name)
+  local L = ns.LocDB()
+  if #ids == 0 then return false, "No zones to add." end
+  local single = #ids == 1 and ids[1] or nil
+  if ns.HasZoneRule(single, (not single) and name or nil) then
+    return false, name .. " already has a rule."
+  end
+  if #L.custom >= ns.MAX_CUSTOM then
+    return false, "You can have up to " .. ns.MAX_CUSTOM .. " zone rules."
+  end
+  if single then
+    table.insert(L.custom, { mapID = single, name = name, enabled = true, slots = {} })
+  else
+    table.insert(L.custom, { mapIDs = ids, name = name, enabled = true, slots = {} })
+  end
+  return true
+end
+
 function ns.AddCurrentZone()
   local special = ns.SpecialZoneHere()
   if special then return false, special .. " is already a special zone." end
   local id, name = ns.CurrentZone()
   if not id then return false, "Couldn't read your current zone." end
-  local L = ns.LocDB()
-  for _, r in ipairs(L.custom) do
-    if r.mapID == id then return false, name .. " already has a rule." end
+  return ns.AddZoneRule({ id }, name)
+end
+
+-- Every continent and its zones, alphabetically (for the Add zone menu).
+local function ByName(a, b) return a.name < b.name end
+function ns.ContinentZones()
+  if not (C_Map and C_Map.GetMapChildrenInfo and Enum and Enum.UIMapType) then return {} end
+  -- Climb from where you are to the top map (the world), then list its continents.
+  local top = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local guard = 0
+  while top and guard < 12 do
+    local info = C_Map.GetMapInfo(top)
+    if not info or not info.parentMapID or info.parentMapID == 0 then break end
+    top = info.parentMapID
+    guard = guard + 1
   end
-  if #L.custom >= ns.MAX_CUSTOM then
-    return false, "You can have up to " .. ns.MAX_CUSTOM .. " zone rules."
+  local out = {}
+  if not top then return out end
+  local seen = {}
+  for _, c in ipairs(C_Map.GetMapChildrenInfo(top, Enum.UIMapType.Continent, true) or {}) do
+    if not seen[c.mapID] then
+      seen[c.mapID] = true
+      local zones = {}
+      for _, z in ipairs(C_Map.GetMapChildrenInfo(c.mapID, Enum.UIMapType.Zone) or {}) do
+        if z.name and z.name ~= "" then zones[#zones + 1] = { id = z.mapID, name = z.name } end
+      end
+      if #zones > 0 then
+        table.sort(zones, ByName)
+        out[#out + 1] = { id = c.mapID, name = c.name, zones = zones }
+      end
+    end
   end
-  table.insert(L.custom, { mapID = id, name = name, enabled = true, slots = {} })
-  return true
+  table.sort(out, ByName)
+  return out
+end
+
+-- Zones by landscape, by English zone name (a best guess; zones not in the
+-- game you're playing are left out). Add zones or types here.
+local BIOMES = {
+  { "Desert", { "Tanaris", "Silithus", "Badlands", "Desolace", "Thousand Needles", "Durotar" } },
+  { "Forest", { "Elwynn Forest", "Duskwood", "Ashenvale", "Teldrassil", "Darkshore", "Felwood",
+    "Feralas", "Silverpine Forest", "Tirisfal Glades", "Moonglade" } },
+  { "Grassland", { "Mulgore", "The Barrens", "Westfall", "Arathi Highlands", "Redridge Mountains" } },
+  { "Jungle", { "Stranglethorn Vale", "Un'Goro Crater" } },
+  { "Mountains", { "Stonetalon Mountains", "Alterac Mountains", "Loch Modan", "Hillsbrad Foothills",
+    "The Hinterlands", "Azshara" } },
+  { "Plagued", { "Eastern Plaguelands", "Western Plaguelands", "Deadwind Pass" } },
+  { "Snow", { "Winterspring", "Dun Morogh" } },
+  { "Swamp", { "Swamp of Sorrows", "Dustwallow Marsh", "Wetlands" } },
+  { "Volcanic", { "Burning Steppes", "Searing Gorge", "Blasted Lands" } },
+}
+
+function ns.BiomeZones(continents)
+  local byName = {}
+  for _, c in ipairs(continents or ns.ContinentZones()) do
+    for _, z in ipairs(c.zones) do byName[z.name] = byName[z.name] or z end
+  end
+  local out = {}
+  for _, b in ipairs(BIOMES) do
+    local zones = {}
+    for _, n in ipairs(b[2]) do
+      if byName[n] then zones[#zones + 1] = byName[n] end
+    end
+    if #zones > 0 then
+      table.sort(zones, ByName)
+      out[#out + 1] = { name = b[1], zones = zones }
+    end
+  end
+  return out
 end
 
 -- The G-99 is a zone ability in Undermine, not a Journal mount. The rule is
@@ -581,7 +681,7 @@ function ns.LocationPick()
     if ns.G99Active() then return { kind = "spell", id = G99_SPELL }, "undermine" end
   end
   for i, rule in ipairs(L.custom) do
-    if rule.enabled ~= false and chain[rule.mapID] then
+    if rule.enabled ~= false and ns.RuleCovers(rule, chain) then
       local e = Pick(rule.slots or {})
       if e then return e, "custom:" .. i end
     end
@@ -599,7 +699,7 @@ function ns.LocationHere()
     if InVashjir(chain) then here.vashjir = true end
   end
   for i, rule in ipairs(L.custom) do
-    if chain[rule.mapID] then here["custom:" .. i] = true end
+    if ns.RuleCovers(rule, chain) then here["custom:" .. i] = true end
   end
   return here
 end

@@ -1027,8 +1027,9 @@ end
 local function CustomRow(i, rule)
   local row
   row = {
-    label = rule.name or ("Zone " .. rule.mapID), slots = 4, acceptKey = "custom",
-    hint = ns.CLASSIC_RULES and "Mounts or riding gear" or "Any mount",
+    label = rule.name or ("Zone " .. tostring(rule.mapID)), slots = 4, acceptKey = "custom",
+    hint = rule.mapIDs and (#rule.mapIDs .. " zones")
+      or (ns.CLASSIC_RULES and "Mounts or riding gear" or "Any mount"),
     emptyHint = ns.CLASSIC_RULES
       and "Drop a mount for this zone, or riding gear (like The Desert Rose) to wear only here."
       or "Drop a mount for this zone.",
@@ -1060,9 +1061,71 @@ local function BuildLocations(parent)
   local addBtn = CreateFrame("Button", nil, zonesCard, "UIPanelButtonTemplate")
   addBtn:SetSize(150, 22)
   addBtn:SetPoint("TOPRIGHT", -PAD + 4, -9)
-  addBtn:SetText("Add current zone")
-  addBtn:SetScript("OnClick", function()
+  local useMenu = MenuUtil and MenuUtil.CreateContextMenu
+  addBtn:SetText(useMenu and "Add zone" or "Add current zone")
+
+  local function Add(ids, name)
     if InCombatLockdown() then return end
+    local ok, msg = ns.AddZoneRule(ids, name)
+    if not ok then
+      UIErrorsFrame:AddMessage(msg, 1, 0.2, 0.2)
+      ns.SetStatus(msg, true)
+      return
+    end
+    Changed()
+  end
+
+  -- Add zone menu: your current zone, every zone by continent, and zones by
+  -- type (with "All ... zones" as one rule for the whole group).
+  local function ZoneMenu(_, root)
+    local special = ns.SpecialZoneHere()
+    local id, name = ns.CurrentZone()
+    local cur = root:CreateButton("Current zone (" .. (name or "unknown") .. ")", function()
+      if id then Add({ id }, name) end
+    end)
+    if not id or special or ns.HasZoneRule(id) then cur:SetEnabled(false) end
+    root:CreateDivider()
+
+    local continents = ns.ContinentZones()
+    local function ZoneButton(parentMenu, z)
+      local b = parentMenu:CreateButton(z.name, function() Add({ z.id }, z.name) end)
+      if ns.HasZoneRule(z.id) then b:SetEnabled(false) end
+    end
+    for _, c in ipairs(continents) do
+      local sub = root:CreateButton(c.name)
+      if sub.SetScrollMode then sub:SetScrollMode(400) end
+      for _, z in ipairs(c.zones) do ZoneButton(sub, z) end
+    end
+
+    local biomes = ns.BiomeZones(continents)
+    if #biomes > 0 then
+      root:CreateDivider()
+      local byType = root:CreateButton("Zone by type")
+      for _, b in ipairs(biomes) do
+        local sub = byType:CreateButton(b.name)
+        local group = b.name .. " zones"
+        local ids = {}
+        for _, z in ipairs(b.zones) do ids[#ids + 1] = z.id end
+        local all = sub:CreateButton("All " .. b.name:lower() .. " zones (one rule)", function() Add(ids, group) end)
+        if ns.HasZoneRule(nil, group) then all:SetEnabled(false) end
+        sub:CreateDivider()
+        for _, z in ipairs(b.zones) do ZoneButton(sub, z) end
+      end
+    end
+  end
+
+  addBtn:SetScript("OnClick", function(self)
+    if InCombatLockdown() then return end
+    if useMenu then
+      if #ns.LocDB().custom >= ns.MAX_CUSTOM then
+        local msg = "You can have up to " .. ns.MAX_CUSTOM .. " zone rules."
+        UIErrorsFrame:AddMessage(msg, 1, 0.2, 0.2)
+        ns.SetStatus(msg, true)
+        return
+      end
+      MenuUtil.CreateContextMenu(self, ZoneMenu)
+      return
+    end
     local ok, msg = ns.AddCurrentZone()
     if not ok then
       UIErrorsFrame:AddMessage(msg, 1, 0.2, 0.2)
@@ -1076,12 +1139,16 @@ local function BuildLocations(parent)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     local special = ns.SpecialZoneHere()
     local _, name = ns.CurrentZone()
-    if special then
+    if #ns.LocDB().custom >= ns.MAX_CUSTOM then
+      GameTooltip:AddLine("All " .. ns.MAX_CUSTOM .. " zone rules are in use")
+      GameTooltip:AddLine("Remove one to add another zone.", 1, 1, 1, true)
+    elseif useMenu then
+      GameTooltip:AddLine("Add a zone rule")
+      GameTooltip:AddLine("Pick your current zone, any zone by continent, or zones by type (like all desert zones).", 1, 1, 1, true)
+      GameTooltip:AddLine("Mounts you drop in its row are used there, including its buildings and caves.", 0.7, 0.7, 0.7, true)
+    elseif special then
       GameTooltip:AddLine(special .. " is a special zone")
       GameTooltip:AddLine("Set its mounts in Special zones above.", 1, 1, 1, true)
-    elseif #ns.LocDB().custom >= ns.MAX_CUSTOM then
-      GameTooltip:AddLine("All " .. ns.MAX_CUSTOM .. " zone rules are in use")
-      GameTooltip:AddLine("Remove one to add this zone.", 1, 1, 1, true)
     else
       GameTooltip:AddLine("Add " .. (name or "this zone"))
       GameTooltip:AddLine("Mounts you drop here are used in this zone, including its buildings and caves.", 1, 1, 1, true)
@@ -1102,7 +1169,7 @@ local function BuildLocations(parent)
   v.empty:SetPoint("TOPRIGHT", -PAD, RowY(1) - 6)
   v.empty:SetJustifyH("LEFT")
   v.empty:SetTextColor(0.6, 0.6, 0.6)
-  v.empty:SetText("Stand in a zone and press Add current zone to give it its own mounts. Zone rules beat "
+  v.empty:SetText((useMenu and "Press Add zone to give a zone (or a type of zone, like deserts) its own mounts." or "Stand in a zone and press Add current zone to give it its own mounts.") .. " Zone rules beat "
     .. (ns.HAS_FLYING and "Flying and Ground" or "Mount") .. "; Shift, Ctrl, Alt and Combat still work everywhere."
     .. (ns.CLASSIC_RULES and " Riding gear dropped in a zone is worn only there, on top of Riding accessories." or ""))
   SkinText(v.empty)
@@ -1120,7 +1187,8 @@ local function BuildLocations(parent)
       RefreshRow(w, row, row and here[row.locKey] and row.isOn())
     end
     self.empty:SetShown(#custom == 0)
-    if #custom >= ns.MAX_CUSTOM or ns.SpecialZoneHere() then self.addBtn:Disable() else self.addBtn:Enable() end
+    local blocked = #custom >= ns.MAX_CUSTOM or (not useMenu and ns.SpecialZoneHere())
+    if blocked then self.addBtn:Disable() else self.addBtn:Enable() end
   end
   views[#views + 1] = v
   return v, -zonesCard.bottom + 4

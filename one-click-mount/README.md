@@ -28,7 +28,7 @@ The same files work in both games. The addon detects which one it's running in a
 1. **In combat or indoors:** your class speed spell (Ghost Wolf, Aspect of the Cheetah, Travel Form, Divine Steed...), picked automatically for your class and spec.
 2. **Holding Shift, Ctrl or Alt:** whatever is in that row: a mount, a spell or an item. On Retail that's handy for vendor or passenger mounts.
 3. **Special zones (Retail):** zone-specific mounts, such as the Qiraji tanks in Ahn'Qiraj.
-4. **Your own zones:** Locations tab, "Add current zone".
+4. **Your own zones:** Locations tab, "Add zone". Pick your current zone, any zone by continent, or zones by type, such as all desert zones as one rule. You don't have to travel there first.
 5. **Otherwise:** your mount. On Retail that's your Flying mount where you can fly and your Ground mount elsewhere.
 
 ## Features
@@ -62,7 +62,7 @@ The same files work in both games. The addon detects which one it's running in a
 - **Mount items:** the Mount row also accepts mount items dragged from your bags.
 - **No special zones yet:** Ahn'Qiraj isn't open in Forever, so the Locations tab shows only your own zones. The Ahn'Qiraj row comes back once it opens.
 - **Riding accessories:** drag gear that raises mount speed into this row (Carrot on a Stick, spurred boots, Riding Skill gloves, and so on). Only such gear is accepted. It's put on as soon as you're on your mount, and what you were wearing goes back when you dismount (or right after combat, if you dismount in combat). Pieces in the row go on in order, and gear you don't carry is skipped. The row starts with Carrot on a Stick.
-- **Riding gear per zone:** drop riding gear into one of Your zones and it's worn only there, on top of the Riding accessories. For example, put The Desert Rose in Tanaris.
+- **Riding gear per zone:** drop riding gear into one of Your zones and it's worn only there, on top of the Riding accessories. For example, add "All desert zones" and put The Desert Rose in it.
 
 ### EllesmereUI
 
