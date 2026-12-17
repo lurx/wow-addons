@@ -1249,6 +1249,22 @@ local function TakeGearOff()
 end
 ns.TakeCarrotOff = TakeGearOff
 
+-- Mounting fires its event more than once, and right after the cast the game
+-- can still refuse gear changes ("You can't do that right now"). So wait a
+-- moment, try once, and wait again while anything is still being cast.
+local gearQueued = false
+function ns.QueueGearOn(tries)
+  if gearQueued and not tries then return end
+  gearQueued = true
+  tries = tries or 0
+  C_Timer.After(0.4, function()
+    local busy = (UnitCastingInfo and UnitCastingInfo("player")) or (UnitChannelInfo and UnitChannelInfo("player"))
+    if busy and tries < 5 then return ns.QueueGearOn(tries + 1) end
+    gearQueued = false
+    if IsMounted() then PutGearOn() end
+  end)
+end
+
 local gear = CreateFrame("Frame")
 gear:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 gear:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1267,7 +1283,7 @@ gear:SetScript("OnEvent", function(_, event)
   elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
     -- The game refuses gear changes while you're casting, so the gear goes
     -- on as soon as you're on the mount, and comes off when you get down.
-    if IsMounted() then C_Timer.After(0.1, PutGearOn) else C_Timer.After(0.2, TakeGearOff) end
+    if IsMounted() then ns.QueueGearOn() else C_Timer.After(0.2, TakeGearOff) end
   elseif event == "PLAYER_REGEN_ENABLED" then
     if restorePending then TakeGearOff() end
   elseif event == "PLAYER_ENTERING_WORLD" then
