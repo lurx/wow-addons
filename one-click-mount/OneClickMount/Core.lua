@@ -215,11 +215,16 @@ end
 
 ns.PLAYER_CLASS = select(2, UnitClass("player"))
 
+-- Item API: newer clients moved these into C_Item and dropped the globals.
+local IsEquipped = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
+local EquipItem = (C_Item and C_Item.EquipItemByName) or EquipItemByName
+ns.IsEquipped, ns.EquipItem = IsEquipped, EquipItem
+
 local function HasItem(id)
   local n = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id))
     or (GetItemCount and GetItemCount(id)) or 0
   if n > 0 then return true end
-  if IsEquippedItem and IsEquippedItem(id) then return true end
+  if IsEquipped and IsEquipped(id) then return true end
   if PlayerHasToy and PlayerHasToy(id) then return true end
   return false
 end
@@ -924,6 +929,10 @@ SlashCmdList.ONECLICKMOUNT = function(msg)
     if ns.DebugFont then ns.DebugFont() end
     return
   end
+  if msg == "gear" then
+    if ns.DebugGear then ns.DebugGear() end
+    return
+  end
   if msg == "eui" then
     if EllesmereUI and EllesmereUI.OpenPlugin and EllesmereUI.OpenPlugin(ADDON) then return end
     print("|cff66ccffOne-Click Mount:|r EllesmereUI isn't loaded.")
@@ -1081,7 +1090,7 @@ local function Owned(e)
     for slot = 1, 19 do if WornIn(e, slot) then return true end end
     return ItemCount(e.id) > 0 -- can't see enchants in bags cheaply: trust the id
   end
-  return ItemCount(e.id) > 0 or (IsEquippedItem and IsEquippedItem(e.id)) or false
+  return ItemCount(e.id) > 0 or (ns.IsEquipped and ns.IsEquipped(e.id)) or false
 end
 
 -- The gear to wear here, in order: this zone's rule first, then General.
@@ -1111,6 +1120,20 @@ function ns.HasCarrot()
     if ns.IsRidingGear(e) and Owned(e) then return true end
   end
   return false
+end
+
+-- /ocm gear: what the riding gear swap sees (for troubleshooting).
+function ns.DebugGear()
+  local p = function(...) print("|cff66ccffOCM gear:|r", ...) end
+  p("enabled:", tostring(ns.GearEnabled()), " equip API:", ns.EquipItem and "ok" or "MISSING",
+    " mount lookup:", (C_MountJournal and C_MountJournal.GetMountFromSpell) and "ok" or "MISSING")
+  for i, e in ipairs(ns.GearSlots()) do
+    p(i, e.name or e.id, "gear:", tostring(ns.IsRidingGear(e)), "owned:", tostring(Owned(e)),
+      "slot type:", tostring(EquipLoc(e.id)))
+  end
+  local wanted = ns.WantedGear()
+  p("would wear here:", #wanted)
+  for _, e in ipairs(wanted) do p("  ", e.name or e.id) end
 end
 
 local function IsMountSpell(spellID)
@@ -1155,7 +1178,7 @@ local function PutGearOn()
           else
             swaps[slot].item = e.id
           end
-          EquipItemByName(e.link or e.id, slot)
+          ns.EquipItem(e.link or e.id, slot)
           break
         end
       end
@@ -1176,7 +1199,7 @@ local function TakeGearOff()
     -- If you changed that slot yourself while riding, leave it alone.
     if GetInventoryItemID("player", slot) == swap.item then
       if swap.link then
-        EquipItemByName(swap.link, slot)
+        ns.EquipItem(swap.link, slot)
       else
         PickupInventoryItem(slot)
         PutItemInBackpack()
@@ -1212,7 +1235,9 @@ gear:SetScript("OnEvent", function(_, event, _, _, spellID)
     -- The mount cast didn't happen: put the old gear back.
     if IsMountSpell(spellID) then C_Timer.After(0.3, TakeGearOff) end
   elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
-    if not IsMounted() then C_Timer.After(0.2, TakeGearOff) end
+    -- Backup for the cast events: once you're on the mount, make sure the
+    -- gear is on (does nothing if it already is).
+    if IsMounted() then PutGearOn() else C_Timer.After(0.2, TakeGearOff) end
   elseif event == "PLAYER_REGEN_ENABLED" then
     if restorePending then TakeGearOff() end
   elseif event == "PLAYER_ENTERING_WORLD" then

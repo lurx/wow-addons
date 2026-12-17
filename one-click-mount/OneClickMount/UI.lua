@@ -374,6 +374,7 @@ local function EntryFromCursor()
   elseif t == "item" or t == "toy" then
     local name = type(b) == "string" and b:match("%[(.-)%]")
     if not name and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(a) end
+    if not name and C_Item and C_Item.GetItemInfo then name = C_Item.GetItemInfo(a) end
     if not name and GetItemInfo then name = GetItemInfo(a) end
     return { kind = "item", id = a, name = name, _link = type(b) == "string" and b or nil }
   end
