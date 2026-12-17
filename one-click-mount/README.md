@@ -61,7 +61,7 @@ The same files work in both games. The addon detects which one it's running in a
 - **One Mount row:** there's no flying, so a single Mount row is used everywhere.
 - **Mount items:** the Mount row also accepts mount items dragged from your bags.
 - **No special zones yet:** Ahn'Qiraj isn't open in Forever, so the Locations tab shows only your own zones. The Ahn'Qiraj row comes back once it opens.
-- **Riding accessories:** drag gear that raises mount speed into this row (Carrot on a Stick, spurred boots, Riding Skill gloves, and so on). Only such gear is accepted. It's put on when you start casting a mount, and what you were wearing goes back when you dismount (or right after combat, if you dismount in combat). Pieces in the row go on in order, and gear you don't carry is skipped. The row starts with Carrot on a Stick.
+- **Riding accessories:** drag gear that raises mount speed into this row (Carrot on a Stick, spurred boots, Riding Skill gloves, and so on). Only such gear is accepted. It's put on as soon as you're on your mount, and what you were wearing goes back when you dismount (or right after combat, if you dismount in combat). Pieces in the row go on in order, and gear you don't carry is skipped. The row starts with Carrot on a Stick.
 - **Riding gear per zone:** drop riding gear into one of Your zones and it's worn only there, on top of the Riding accessories. For example, put The Desert Rose in Tanaris.
 
 ### EllesmereUI

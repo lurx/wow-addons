@@ -965,10 +965,9 @@ end)
 ---------------------------------------------------------------------------
 -- Riding accessories (Forever / Classic Era): gear that raises mount speed
 -- (Carrot on a Stick, The Desert Rose, spurred boots, Riding Skill gloves...)
--- is put on when you start casting a mount and taken off when you dismount,
--- and whatever was in those slots goes back. Equipping doesn't trigger the
--- global cooldown or interrupt the cast. Works however you mount (button,
--- Mount Journal...), never on flight paths.
+-- is put on as soon as you're on a mount (the game refuses gear changes
+-- mid-cast) and taken off when you dismount, and whatever was in those slots
+-- goes back. Works however you mount (button, Mount Journal...).
 --
 -- Which gear: the Riding accessories row on the General tab, plus any riding
 -- gear dropped into the zone rule you're standing in. Zone gear goes on first,
@@ -1201,9 +1200,27 @@ local function TakeGearOff()
       if swap.link then
         ns.EquipItem(swap.link, slot)
       else
+        -- The slot was empty: put the piece in the first bag with room
+        -- (the backpack alone may be full).
         PickupInventoryItem(slot)
-        PutItemInBackpack()
-        ClearCursor()
+        local C = C_Container
+        local placed = false
+        for bag = 0, (NUM_BAG_SLOTS or 4) do
+          local free = C and C.GetContainerNumFreeSlots and C.GetContainerNumFreeSlots(bag)
+            or (GetContainerNumFreeSlots and GetContainerNumFreeSlots(bag)) or 0
+          if free > 0 then
+            if bag == 0 then
+              PutItemInBackpack()
+            else
+              local inv = C and C.ContainerIDToInventoryID and C.ContainerIDToInventoryID(bag)
+                or (ContainerIDToInventoryID and ContainerIDToInventoryID(bag))
+              if inv then PutItemInBag(inv) end
+            end
+            placed = true
+            break
+          end
+        end
+        if not placed then ClearCursor() end -- no room anywhere: it stays on
       end
     end
   end
@@ -1211,17 +1228,13 @@ end
 ns.TakeCarrotOff = TakeGearOff
 
 local gear = CreateFrame("Frame")
-gear:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
-gear:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-gear:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
-gear:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
 gear:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 gear:RegisterEvent("PLAYER_REGEN_ENABLED")
 gear:RegisterEvent("PLAYER_ENTERING_WORLD")
 gear:RegisterEvent("BAG_UPDATE_DELAYED")
 gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local hadGear
-gear:SetScript("OnEvent", function(_, event, _, _, spellID)
+gear:SetScript("OnEvent", function(_, event)
   if event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED" then
     -- The row's switch locks/unlocks when your riding gear comes or goes.
     local has = ns.HasCarrot()
@@ -1229,15 +1242,10 @@ gear:SetScript("OnEvent", function(_, event, _, _, spellID)
       hadGear = has
       if ns.RefreshUI then ns.RefreshUI() end
     end
-  elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
-    if IsMountSpell(spellID) then PutGearOn() end
-  elseif event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
-    -- The mount cast didn't happen: put the old gear back.
-    if IsMountSpell(spellID) then C_Timer.After(0.3, TakeGearOff) end
   elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
-    -- Backup for the cast events: once you're on the mount, make sure the
-    -- gear is on (does nothing if it already is).
-    if IsMounted() then PutGearOn() else C_Timer.After(0.2, TakeGearOff) end
+    -- The game refuses gear changes while you're casting, so the gear goes
+    -- on as soon as you're on the mount, and comes off when you get down.
+    if IsMounted() then C_Timer.After(0.1, PutGearOn) else C_Timer.After(0.2, TakeGearOff) end
   elseif event == "PLAYER_REGEN_ENABLED" then
     if restorePending then TakeGearOff() end
   elseif event == "PLAYER_ENTERING_WORLD" then
