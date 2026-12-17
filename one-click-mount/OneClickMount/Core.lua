@@ -1152,6 +1152,20 @@ local function Swaps()
   return db.gearSwap
 end
 
+-- Where a piece sits in your bags (bag, slot), so it can go back there.
+local function FindInBags(e)
+  local C = C_Container
+  if not (C and C.GetContainerNumSlots and C.GetContainerItemID) then return end
+  for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for i = 1, C.GetContainerNumSlots(bag) or 0 do
+      if C.GetContainerItemID(bag, i) == e.id
+        and (not e.link or (C.GetContainerItemLink and C.GetContainerItemLink(bag, i) == e.link)) then
+        return bag, i
+      end
+    end
+  end
+end
+
 local function PutGearOn()
   if not ns.CLASSIC_RULES or InCombatLockdown() then return end
   local wanted = ns.WantedGear()
@@ -1173,7 +1187,9 @@ local function PutGearOn()
         if not used[slot] then
           used[slot] = true
           if not swaps[slot] then
-            swaps[slot] = { item = e.id, link = GetInventoryItemLink("player", slot) or false }
+            local bag, bagSlot = FindInBags(e)
+            swaps[slot] = { item = e.id, link = GetInventoryItemLink("player", slot) or false,
+              bag = bag, bagSlot = bagSlot }
           else
             swaps[slot].item = e.id
           end
@@ -1200,12 +1216,18 @@ local function TakeGearOff()
       if swap.link then
         ns.EquipItem(swap.link, slot)
       else
-        -- The slot was empty: put the piece in the first bag with room
-        -- (the backpack alone may be full).
+        -- The slot was empty: put the piece back in the bag slot it came
+        -- from, or else the first bag with room (the backpack may be full).
         PickupInventoryItem(slot)
         local C = C_Container
         local placed = false
+        if swap.bag and swap.bagSlot and C and C.GetContainerItemID and C.PickupContainerItem
+          and not C.GetContainerItemID(swap.bag, swap.bagSlot) then
+          C.PickupContainerItem(swap.bag, swap.bagSlot)
+          placed = true
+        end
         for bag = 0, (NUM_BAG_SLOTS or 4) do
+          if placed then break end
           local free = C and C.GetContainerNumFreeSlots and C.GetContainerNumFreeSlots(bag)
             or (GetContainerNumFreeSlots and GetContainerNumFreeSlots(bag)) or 0
           if free > 0 then
