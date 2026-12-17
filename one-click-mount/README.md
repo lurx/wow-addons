@@ -54,14 +54,15 @@ The same files work in both games. The addon detects which one it's running in a
 ### Forever
 
 <p>
-  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, the riding trinket, Combat / indoors, and Shift, Ctrl and Alt" width="40%">
+  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Riding accessories, Combat / indoors, and Shift, Ctrl and Alt" width="40%">
   <img src="screenshots/forever-default-locations.png" alt="Forever, Locations tab: your own zones, with a Mulgore rule" width="40%">
 </p>
 
 - **One Mount row:** there's no flying, so a single Mount row is used everywhere.
 - **Mount items:** the Mount row also accepts mount items dragged from your bags.
 - **No special zones yet:** Ahn'Qiraj isn't open in Forever, so the Locations tab shows only your own zones. The Ahn'Qiraj row comes back once it opens.
-- **Riding trinket:** when you start casting a mount and a riding trinket (The Desert Rose or Carrot on a Stick) is in your bags, it goes into your second trinket slot, and your old trinket goes back when you dismount (or right after combat, if you dismount in combat). If you have both, The Desert Rose is used. Switch it off on the General tab. It's greyed out when neither is in your bags.
+- **Riding accessories:** drag gear that raises mount speed into this row (Carrot on a Stick, spurred boots, Riding Skill gloves, and so on). Only such gear is accepted. It's put on when you start casting a mount, and what you were wearing goes back when you dismount (or right after combat, if you dismount in combat). Pieces in the row go on in order, and gear you don't carry is skipped. The row starts with Carrot on a Stick.
+- **Riding gear per zone:** drop riding gear into one of Your zones and it's worn only there, on top of the Riding accessories. For example, put The Desert Rose in Tanaris.
 
 ### EllesmereUI
 

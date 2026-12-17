@@ -334,6 +334,10 @@ function ns.Accepts(rowKey, e)
     end
     return false, "Only underwater mounts work in Vashj'ir's row."
   end
+  if rowKey == "gear" then
+    if ns.IsRidingGear(e) then return true end
+    return false, "Only gear that raises mount speed goes here."
+  end
   if rowKey ~= "flying" and rowKey ~= "ground" then return true end
   if e.kind == "randomfav" then return true end
   if rowKey == "ground" and ns.CLASSIC_RULES and e.kind == "item" then
@@ -371,7 +375,8 @@ local function Pick(list, rowKey)
   local now, ok = {}, {}
   for _, e in ipairs(list) do
     if ns.EntryInfo(e) and (not rowKey or ns.Accepts(rowKey, e))
-      and (e.kind == "mount" or ns.ForChar(e)) then
+      and (e.kind == "mount" or ns.ForChar(e))
+      and not (e.kind == "item" and ns.IsRidingGear(e)) then -- riding gear is worn, not used
       local valid, usableNow = true, true
       if e.kind == "mount" then valid, usableNow = ns.MountForChar(e.id) end
       if valid then
@@ -949,59 +954,163 @@ C_Timer.NewTicker(0.5, function()
 end)
 
 ---------------------------------------------------------------------------
--- Riding trinkets (Forever / Classic Era): when you start casting a mount
--- and one is in your bags, it goes into the second trinket slot; when you
--- dismount, the trinket that was there goes back. Equipping a trinket
--- doesn't trigger the global cooldown or interrupt the cast. Works however
--- you mount (button, Mount Journal...), never on flight paths.
+-- Riding accessories (Forever / Classic Era): gear that raises mount speed
+-- (Carrot on a Stick, The Desert Rose, spurred boots, Riding Skill gloves...)
+-- is put on when you start casting a mount and taken off when you dismount,
+-- and whatever was in those slots goes back. Equipping doesn't trigger the
+-- global cooldown or interrupt the cast. Works however you mount (button,
+-- Mount Journal...), never on flight paths.
+--
+-- Which gear: the Riding accessories row on the General tab, plus any riding
+-- gear dropped into the zone rule you're standing in. Zone gear goes on first,
+-- then the General row fills the slots that are left.
 ---------------------------------------------------------------------------
--- Riding trinkets, first found wins. Add new ones here.
-local RIDING_TRINKETS = {
-  274648, -- The Desert Rose (Forever)
-  11122,  -- Carrot on a Stick
-}
-local CARROT_SLOT = 14 -- Trinket 2
-
-function ns.CarrotEnabled()
-  return OneClickMountDB ~= nil and ns.Store().carrot ~= false
-end
-
-function ns.SetCarrotEnabled(on)
-  ns.Store().carrot = on and true or false
-end
-
 local function ItemCount(id)
   if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id) end
   return GetItemCount and GetItemCount(id) or 0
 end
 
-local function IsRidingTrinket(id)
-  for _, t in ipairs(RIDING_TRINKETS) do if t == id then return true end end
-  return false
+-- Tooltip text that marks riding gear (lower case).
+local GEAR_TEXT = { "mount speed", "while mounted", "mounted speed", "mounted movement", "riding skill" }
+
+local scanTip
+local function TooltipLines(e)
+  local out = {}
+  if C_TooltipInfo then
+    local data = e.link and C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(e.link)
+      or C_TooltipInfo.GetItemByID and C_TooltipInfo.GetItemByID(e.id)
+    if data and data.lines then
+      for _, line in ipairs(data.lines) do
+        if line.leftText then out[#out + 1] = line.leftText end
+      end
+      return out
+    end
+  end
+  scanTip = scanTip or CreateFrame("GameTooltip", "OneClickMountScanTip", nil, "GameTooltipTemplate")
+  scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
+  scanTip:SetHyperlink(e.link or ("item:" .. e.id))
+  for i = 1, scanTip:NumLines() do
+    local fs = _G["OneClickMountScanTipTextLeft" .. i]
+    local t = fs and fs:GetText()
+    if t then out[#out + 1] = t end
+  end
+  scanTip:Hide()
+  return out
 end
 
--- The riding trinket to use: one already worn, else the first in your bags.
-function ns.RidingTrinket()
-  for _, id in ipairs(RIDING_TRINKETS) do
-    if IsEquippedItem and IsEquippedItem(id) then return id end
+local gearCache = {}
+-- Is this entry gear that raises mount speed? (Cached once the item loads.)
+function ns.IsRidingGear(e)
+  if not e or e.kind ~= "item" or not e.id then return false end
+  local key = e.link or e.id
+  if gearCache[key] ~= nil then return gearCache[key] end
+  local lines = TooltipLines(e)
+  if #lines == 0 then return false end -- not loaded yet: ask again later
+  local yes = false
+  for _, t in ipairs(lines) do
+    local l = t:lower()
+    for _, pat in ipairs(GEAR_TEXT) do
+      if l:find(pat, 1, true) then yes = true break end
+    end
+    if yes then break end
   end
-  for _, id in ipairs(RIDING_TRINKETS) do
-    if ItemCount(id) > 0 then return id end
+  gearCache[key] = yes
+  return yes
+end
+
+-- An entry as dropped: keep the exact item link only when the speed comes from
+-- this copy (spurs or an enchant), not from the item itself.
+function ns.GearEntry(id, link, name)
+  local e = { kind = "item", id = id, name = name }
+  if ns.IsRidingGear(e) then return e end
+  if link then
+    local withLink = { kind = "item", id = id, name = name, link = link }
+    if ns.IsRidingGear(withLink) then return withLink end
   end
 end
 
--- In your bags or already worn.
+function ns.GearEnabled()
+  if not OneClickMountDB then return false end
+  ns.GearSlots() -- carries over the old Carrot on a Stick switch
+  return ns.IsEnabled("gear")
+end
+
+-- The General row starts with Carrot on a Stick, as the old switch did.
+function ns.GearSlots()
+  local db = ns.Store()
+  local list = ns.Slots("gear")
+  if not db.gearSeeded then
+    db.gearSeeded = true
+    if #list == 0 then list[1] = { kind = "item", id = 11122, name = "Carrot on a Stick" } end
+    if db.carrot == false then ns.SetEnabled("gear", false) end -- the old switch was off
+    db.carrot = nil
+  end
+  return list
+end
+
+-- Inventory slots an item can go in (first is preferred).
+local SLOTS_FOR = {
+  INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 },
+  INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 },
+  INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 },
+  INVTYPE_HAND = { 10 }, INVTYPE_FINGER = { 12, 11 }, INVTYPE_TRINKET = { 14, 13 },
+  INVTYPE_CLOAK = { 15 }, INVTYPE_WEAPON = { 16 }, INVTYPE_2HWEAPON = { 16 },
+  INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 },
+  INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 },
+}
+
+local function EquipLoc(id)
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if instant then
+    local loc = select(4, instant(id))
+    if loc and loc ~= "" then return loc end
+  end
+  if C_Item and C_Item.GetItemInfo then return select(9, C_Item.GetItemInfo(id)) end
+  return GetItemInfo and select(9, GetItemInfo(id))
+end
+
+-- Is this exact entry worn in that slot?
+local function WornIn(e, slot)
+  if GetInventoryItemID("player", slot) ~= e.id then return false end
+  if not e.link then return true end
+  return GetInventoryItemLink("player", slot) == e.link
+end
+
+local function Owned(e)
+  if e.link then
+    for slot = 1, 19 do if WornIn(e, slot) then return true end end
+    return ItemCount(e.id) > 0 -- can't see enchants in bags cheaply: trust the id
+  end
+  return ItemCount(e.id) > 0 or (IsEquippedItem and IsEquippedItem(e.id)) or false
+end
+
+-- The gear to wear here, in order: this zone's rule first, then General.
+function ns.WantedGear()
+  local out, seen = {}, {}
+  local function addFrom(list)
+    for _, e in ipairs(list or {}) do
+      local key = e.link or e.id
+      if e.kind == "item" and not seen[key] and ns.IsRidingGear(e) and Owned(e) then
+        seen[key] = true
+        out[#out + 1] = e
+      end
+    end
+  end
+  local L = ns.LocDB()
+  local here = ns.LocationHere()
+  for i, rule in ipairs(L.custom) do
+    if rule.enabled ~= false and here["custom:" .. i] then addFrom(rule.slots) end
+  end
+  if ns.GearEnabled() then addFrom(ns.GearSlots()) end
+  return out
+end
+
+-- Anything in your bags for the General row? (Locks the row's switch if not.)
 function ns.HasCarrot()
-  return ns.RidingTrinket() ~= nil
-end
-
--- Name of the riding trinket in use, for the settings row.
-function ns.RidingTrinketName()
-  local id = ns.RidingTrinket()
-  if not id then return end
-  local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id))
-    or (GetItemInfo and GetItemInfo(id))
-  return name or (id == 11122 and "Carrot on a Stick" or id == 274648 and "The Desert Rose") or ("item:" .. id)
+  for _, e in ipairs(ns.GearSlots()) do
+    if ns.IsRidingGear(e) and Owned(e) then return true end
+  end
+  return false
 end
 
 local function IsMountSpell(spellID)
@@ -1009,72 +1118,105 @@ local function IsMountSpell(spellID)
     and C_MountJournal.GetMountFromSpell(spellID) ~= nil
 end
 
-local function PutCarrotOn()
-  if not ns.CLASSIC_RULES or not ns.CarrotEnabled() or InCombatLockdown() then return end
-  if OneClickMountCharDB.carrotSwap then return end           -- already swapped
-  for _, id in ipairs(RIDING_TRINKETS) do
-    if IsEquippedItem(id) then return end                     -- already wearing one
+-- What we changed: [slot] = { item = id we put on, link = what was there or false }
+local function Swaps()
+  local db = OneClickMountCharDB
+  if db.carrotSwap then -- from the trinket-only version
+    db.gearSwap = db.gearSwap or {}
+    db.gearSwap[db.carrotSwap.slot] = { item = db.carrotSwap.item or 11122, link = db.carrotSwap.link }
+    db.carrotSwap = nil
   end
-  local item = ns.RidingTrinket()
-  if not item then return end
-  OneClickMountCharDB.carrotSwap = {
-    slot = CARROT_SLOT,
-    item = item,
-    link = GetInventoryItemLink("player", CARROT_SLOT) or false, -- false = slot was empty
-  }
-  EquipItemByName(item, CARROT_SLOT)
+  db.gearSwap = db.gearSwap or {}
+  return db.gearSwap
 end
 
--- Put the previous trinket back (out of combat only; otherwise after combat).
+local function PutGearOn()
+  if not ns.CLASSIC_RULES or InCombatLockdown() then return end
+  local wanted = ns.WantedGear()
+  if #wanted == 0 then return end
+  local swaps = Swaps()
+  local used = {}
+  -- Gear already worn keeps its slot.
+  for _, e in ipairs(wanted) do
+    for slot = 1, 19 do
+      if WornIn(e, slot) then e._worn = slot; used[slot] = true break end
+    end
+  end
+  for _, e in ipairs(wanted) do
+    if e._worn then
+      e._worn = nil
+    else
+      local slots = SLOTS_FOR[EquipLoc(e.id) or ""]
+      for _, slot in ipairs(slots or {}) do
+        if not used[slot] then
+          used[slot] = true
+          if not swaps[slot] then
+            swaps[slot] = { item = e.id, link = GetInventoryItemLink("player", slot) or false }
+          else
+            swaps[slot].item = e.id
+          end
+          EquipItemByName(e.link or e.id, slot)
+          break
+        end
+      end
+    end
+  end
+end
+
+-- Put back what was there (out of combat only; otherwise after combat).
 local restorePending = false
-local function TakeCarrotOff()
-  local swap = OneClickMountCharDB and OneClickMountCharDB.carrotSwap
-  if not swap or IsMounted() then return end
+local function TakeGearOff()
+  if not OneClickMountCharDB or IsMounted() then return end
+  local swaps = Swaps()
+  if not next(swaps) then return end
   if InCombatLockdown() then restorePending = true return end
   restorePending = false
-  OneClickMountCharDB.carrotSwap = nil
-  -- If you changed that slot yourself while riding, leave it alone.
-  local worn = GetInventoryItemID("player", swap.slot)
-  if worn ~= (swap.item or 11122) or not IsRidingTrinket(worn) then return end
-  if swap.link then
-    EquipItemByName(swap.link, swap.slot)
-  else
-    PickupInventoryItem(swap.slot)
-    PutItemInBackpack()
-    ClearCursor()
+  for slot, swap in pairs(swaps) do
+    swaps[slot] = nil
+    -- If you changed that slot yourself while riding, leave it alone.
+    if GetInventoryItemID("player", slot) == swap.item then
+      if swap.link then
+        EquipItemByName(swap.link, slot)
+      else
+        PickupInventoryItem(slot)
+        PutItemInBackpack()
+        ClearCursor()
+      end
+    end
   end
 end
-ns.TakeCarrotOff = TakeCarrotOff
+ns.TakeCarrotOff = TakeGearOff
 
-local carrot = CreateFrame("Frame")
-carrot:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
-carrot:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-carrot:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
-carrot:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
-carrot:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
-carrot:RegisterEvent("PLAYER_REGEN_ENABLED")
-carrot:RegisterEvent("PLAYER_ENTERING_WORLD")
-carrot:RegisterEvent("BAG_UPDATE_DELAYED")
-local hadCarrot
-carrot:SetScript("OnEvent", function(_, event, _, _, spellID)
-  if event == "BAG_UPDATE_DELAYED" then
-    -- The settings switch locks/unlocks when the carrot comes or goes.
+local gear = CreateFrame("Frame")
+gear:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+gear:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+gear:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+gear:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+gear:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+gear:RegisterEvent("PLAYER_REGEN_ENABLED")
+gear:RegisterEvent("PLAYER_ENTERING_WORLD")
+gear:RegisterEvent("BAG_UPDATE_DELAYED")
+gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+local hadGear
+gear:SetScript("OnEvent", function(_, event, _, _, spellID)
+  if event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED" then
+    -- The row's switch locks/unlocks when your riding gear comes or goes.
     local has = ns.HasCarrot()
-    if has ~= hadCarrot then
-      hadCarrot = has
+    if has ~= hadGear then
+      hadGear = has
       if ns.RefreshUI then ns.RefreshUI() end
     end
   elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
-    if IsMountSpell(spellID) then PutCarrotOn() end
+    if IsMountSpell(spellID) then PutGearOn() end
   elseif event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then
-    -- The mount cast didn't happen: put the old trinket back.
-    if IsMountSpell(spellID) then C_Timer.After(0.3, TakeCarrotOff) end
+    -- The mount cast didn't happen: put the old gear back.
+    if IsMountSpell(spellID) then C_Timer.After(0.3, TakeGearOff) end
   elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
-    if not IsMounted() then C_Timer.After(0.2, TakeCarrotOff) end
+    if not IsMounted() then C_Timer.After(0.2, TakeGearOff) end
   elseif event == "PLAYER_REGEN_ENABLED" then
-    if restorePending then TakeCarrotOff() end
+    if restorePending then TakeGearOff() end
   elseif event == "PLAYER_ENTERING_WORLD" then
     -- e.g. logged out while mounted: tidy up once we're on foot.
-    C_Timer.After(2, TakeCarrotOff)
+    C_Timer.After(2, TakeGearOff)
   end
 end)

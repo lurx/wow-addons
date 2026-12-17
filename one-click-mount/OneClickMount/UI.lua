@@ -375,7 +375,7 @@ local function EntryFromCursor()
     local name = type(b) == "string" and b:match("%[(.-)%]")
     if not name and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(a) end
     if not name and GetItemInfo then name = GetItemInfo(a) end
-    return { kind = "item", id = a, name = name }
+    return { kind = "item", id = a, name = name, _link = type(b) == "string" and b or nil }
   end
 end
 
@@ -412,6 +412,11 @@ local function Drop(row, index)
   if not e then
     if GetCursorInfo() then ns.SetStatus("That can't go in a slot. Use a mount, spell or item.", true) end
     return
+  end
+  if e.kind == "item" then
+    -- Riding gear keeps its exact link when the speed comes from this copy
+    -- (spurs, an enchant); everything else is stored by item ID.
+    e = ns.GearEntry and ns.GearEntry(e.id, e._link, e.name) or { kind = "item", id = e.id, name = e.name }
   end
   local ok, msg = ns.Accepts(row.acceptKey, e)
   if not ok then
@@ -488,7 +493,7 @@ local function Refuse(msg)
 end
 
 local function Clone(e)
-  return { kind = e.kind, id = e.id, name = e.name, class = e.class }
+  return { kind = e.kind, id = e.id, name = e.name, class = e.class, link = e.link }
 end
 
 -- Move (or copy) entry from one slot to another, following each row's rules.
@@ -587,7 +592,9 @@ local function CreateSlot(w, index, x, y)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     local placed = row.list()[index]
     local e = placed or self.autoEntry
-    if e and e.kind == "item" then
+    if e and e.kind == "item" and e.link then
+      GameTooltip:SetHyperlink(e.link)
+    elseif e and e.kind == "item" then
       GameTooltip:SetItemByID(e.id)
     elseif e then
       local _, _, sid = ns.EntryInfo(e)
@@ -795,7 +802,12 @@ local function RefreshRow(w, row, active)
 end
 
 local function PoolNote(emptyText)
-  return function(list)
+  return function(all)
+    -- Riding gear in a zone row is worn there, not picked as a mount.
+    local list = {}
+    for _, e in ipairs(all) do
+      if not (e.kind == "item" and ns.IsRidingGear(e)) then list[#list + 1] = e end
+    end
     if #list == 0 then return emptyText end
     if #list > 1 then return "Random of " .. #list end
     return ns.EntryInfo(list[1]) or ""
@@ -821,7 +833,7 @@ local function GeneralRow(key, label, hint, slots, opts)
   row = {
     label = label, hint = hint, slots = slots, acceptKey = key,
     auto = opts.auto and key or nil, emptyHint = opts.emptyHint,
-    list = function() return ViewList(row, ns.Slots(key)) end,
+    list = function() return ViewList(row, opts.slotsFn and opts.slotsFn() or ns.Slots(key)) end,
     isOn = function() return ns.IsEnabled(key) end,
     setOn = function(v) ns.SetEnabled(key, v) end,
     note = opts.note or PoolNote(""),
@@ -842,15 +854,11 @@ local GENERAL = {
   },
   GeneralRow("ground", "Ground", "No-fly zones", 4,
     { note = PoolNote("Empty: random favorite"), emptyHint = "Drop a ground mount here." }),
-  {
-    label = "Riding trinket", hint = "worn while mounted", slots = 0, compact = true,
-    carrot = true, group = "mounts",
-    unavailable = function() if not ns.HasCarrot() then return "Not in bags" end end,
-    list = function() return {} end,
-    isOn = function() return ns.CarrotEnabled() end,
-    setOn = function(v) ns.SetCarrotEnabled(v) end,
-    note = function() return ns.RidingTrinketName() or "" end,
-  },
+  GeneralRow("gear", "Riding accessories", "Worn while mounted", 6, {
+    slotsFn = function() return ns.GearSlots() end,
+    emptyHint = "Drop gear that raises mount speed here (Carrot on a Stick, spurred boots...). It's put on while you ride.",
+    note = function() return "" end,
+  }),
   GeneralRow("combat", "Combat / indoors", "Class speed spell", 1, {
     auto = true,
     note = function(list, auto)
@@ -867,20 +875,22 @@ local GENERAL = {
 for _, row in ipairs(GENERAL) do
   if not row.group then
     local k = row.acceptKey
-    row.group = (k == "flying" or k == "ground" or k == "combat") and "mounts" or "mods"
+    row.group = (k == "flying" or k == "ground" or k == "combat" or k == "gear") and "mounts" or "mods"
   end
 end
 -- Flying, its sub-row and Ground are locked off until the character can ride.
 for _, row in ipairs(GENERAL) do
-  if row.acceptKey == "flying" or row.acceptKey == "ground" or row.compact then row.needsRiding = true end
+  if row.acceptKey == "flying" or row.acceptKey == "ground" or row.acceptKey == "gear" or row.compact then
+    row.needsRiding = true
+  end
 end
 
 
--- Carrot on a Stick only does anything in Forever / Classic Era (on Retail
+-- Riding accessories only do anything in Forever / Classic Era (on Retail
 -- mount-speed items stop working above level 70).
 if not ns.CLASSIC_RULES then
   for i = #GENERAL, 1, -1 do
-    if GENERAL[i].carrot then table.remove(GENERAL, i) end
+    if GENERAL[i].acceptKey == "gear" then table.remove(GENERAL, i) end
   end
 end
 
@@ -935,7 +945,7 @@ local function BuildGeneral(parent)
   v.help:SetTextColor(0.6, 0.6, 0.6)
   v.help:SetText((ns.HAS_FLYING
       and "Flying takes flying mounts, Ground takes ground mounts, modifier rows take anything."
-      or "Mount takes any mount, from the Mount Journal or your bags; modifier rows take anything.")
+      or "Mount takes any mount, from the Mount Journal or your bags; Riding accessories take gear that raises mount speed; modifier rows take anything.")
     .. " Mounts a character can't use are skipped. Drag a slot to move it, right-click to clear it.")
   SkinText(v.modsHint)
   SkinText(v.help)
@@ -1016,8 +1026,11 @@ end
 local function CustomRow(i, rule)
   local row
   row = {
-    label = rule.name or ("Zone " .. rule.mapID), hint = "Any mount", slots = 4, acceptKey = "custom",
-    emptyHint = "Drop a mount for this zone.",
+    label = rule.name or ("Zone " .. rule.mapID), slots = 4, acceptKey = "custom",
+    hint = ns.CLASSIC_RULES and "Mounts or riding gear" or "Any mount",
+    emptyHint = ns.CLASSIC_RULES
+      and "Drop a mount for this zone, or riding gear (like The Desert Rose) to wear only here."
+      or "Drop a mount for this zone.",
     list = function() rule.slots = rule.slots or {}; return ViewList(row, rule.slots) end,
     isOn = function() return rule.enabled ~= false end,
     setOn = function(v) rule.enabled = v and true or false end,
@@ -1089,7 +1102,8 @@ local function BuildLocations(parent)
   v.empty:SetJustifyH("LEFT")
   v.empty:SetTextColor(0.6, 0.6, 0.6)
   v.empty:SetText("Stand in a zone and press Add current zone to give it its own mounts. Zone rules beat "
-    .. (ns.HAS_FLYING and "Flying and Ground" or "Mount") .. "; Shift, Ctrl, Alt and Combat still work everywhere.")
+    .. (ns.HAS_FLYING and "Flying and Ground" or "Mount") .. "; Shift, Ctrl, Alt and Combat still work everywhere."
+    .. (ns.CLASSIC_RULES and " Riding gear dropped in a zone is worn only there, on top of Riding accessories." or ""))
   SkinText(v.empty)
 
   function v:Refresh()

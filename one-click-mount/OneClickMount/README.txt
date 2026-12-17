@@ -55,9 +55,11 @@ Forever
 -------
 - One Mount row, used everywhere (no flying).
 - Mount items can be dragged from your bags into the Mount row.
-- A riding trinket (The Desert Rose or Carrot on a Stick) goes into trinket
-  slot 2 while you mount and your old
-  trinket comes back when you dismount (switch on the General tab).
+- Riding accessories: drag gear that raises mount speed (Carrot on a
+  Stick, spurred boots...) into this row. It's worn while you ride, and your
+  own gear comes back when you dismount.
+- Riding gear dropped into one of Your zones is worn only in that zone
+  (e.g. The Desert Rose in Tanaris).
 - No special zones yet: Ahn'Qiraj isn't open in Forever, so the Locations
   tab shows only your own zones.
 
