@@ -949,13 +949,17 @@ C_Timer.NewTicker(0.5, function()
 end)
 
 ---------------------------------------------------------------------------
--- Carrot on a Stick (Forever / Classic Era): when you start casting a mount
--- and the carrot is in your bags, it goes into the second trinket slot; when
--- you dismount, the trinket that was there goes back. Equipping a trinket
+-- Riding trinkets (Forever / Classic Era): when you start casting a mount
+-- and one is in your bags, it goes into the second trinket slot; when you
+-- dismount, the trinket that was there goes back. Equipping a trinket
 -- doesn't trigger the global cooldown or interrupt the cast. Works however
 -- you mount (button, Mount Journal...), never on flight paths.
 ---------------------------------------------------------------------------
-local CARROT = 11122
+-- Riding trinkets, first found wins. Add new ones here.
+local RIDING_TRINKETS = {
+  274648, -- The Desert Rose (Forever)
+  11122,  -- Carrot on a Stick
+}
 local CARROT_SLOT = 14 -- Trinket 2
 
 function ns.CarrotEnabled()
@@ -971,9 +975,33 @@ local function ItemCount(id)
   return GetItemCount and GetItemCount(id) or 0
 end
 
+local function IsRidingTrinket(id)
+  for _, t in ipairs(RIDING_TRINKETS) do if t == id then return true end end
+  return false
+end
+
+-- The riding trinket to use: one already worn, else the first in your bags.
+function ns.RidingTrinket()
+  for _, id in ipairs(RIDING_TRINKETS) do
+    if IsEquippedItem and IsEquippedItem(id) then return id end
+  end
+  for _, id in ipairs(RIDING_TRINKETS) do
+    if ItemCount(id) > 0 then return id end
+  end
+end
+
 -- In your bags or already worn.
 function ns.HasCarrot()
-  return ItemCount(CARROT) > 0 or (IsEquippedItem and IsEquippedItem(CARROT)) or false
+  return ns.RidingTrinket() ~= nil
+end
+
+-- Name of the riding trinket in use, for the settings row.
+function ns.RidingTrinketName()
+  local id = ns.RidingTrinket()
+  if not id then return end
+  local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id))
+    or (GetItemInfo and GetItemInfo(id))
+  return name or (id == 11122 and "Carrot on a Stick" or id == 274648 and "The Desert Rose") or ("item:" .. id)
 end
 
 local function IsMountSpell(spellID)
@@ -984,12 +1012,17 @@ end
 local function PutCarrotOn()
   if not ns.CLASSIC_RULES or not ns.CarrotEnabled() or InCombatLockdown() then return end
   if OneClickMountCharDB.carrotSwap then return end           -- already swapped
-  if IsEquippedItem(CARROT) or ItemCount(CARROT) == 0 then return end
+  for _, id in ipairs(RIDING_TRINKETS) do
+    if IsEquippedItem(id) then return end                     -- already wearing one
+  end
+  local item = ns.RidingTrinket()
+  if not item then return end
   OneClickMountCharDB.carrotSwap = {
     slot = CARROT_SLOT,
+    item = item,
     link = GetInventoryItemLink("player", CARROT_SLOT) or false, -- false = slot was empty
   }
-  EquipItemByName(CARROT, CARROT_SLOT)
+  EquipItemByName(item, CARROT_SLOT)
 end
 
 -- Put the previous trinket back (out of combat only; otherwise after combat).
@@ -1001,7 +1034,8 @@ local function TakeCarrotOff()
   restorePending = false
   OneClickMountCharDB.carrotSwap = nil
   -- If you changed that slot yourself while riding, leave it alone.
-  if GetInventoryItemID("player", swap.slot) ~= CARROT then return end
+  local worn = GetInventoryItemID("player", swap.slot)
+  if worn ~= (swap.item or 11122) or not IsRidingTrinket(worn) then return end
   if swap.link then
     EquipItemByName(swap.link, swap.slot)
   else

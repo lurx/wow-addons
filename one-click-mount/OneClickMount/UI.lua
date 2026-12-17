@@ -843,13 +843,13 @@ local GENERAL = {
   GeneralRow("ground", "Ground", "No-fly zones", 4,
     { note = PoolNote("Empty: random favorite"), emptyHint = "Drop a ground mount here." }),
   {
-    label = "Carrot on a Stick", hint = "worn while mounted", slots = 0, compact = true,
+    label = "Riding trinket", hint = "worn while mounted", slots = 0, compact = true,
     carrot = true, group = "mounts",
     unavailable = function() if not ns.HasCarrot() then return "Not in bags" end end,
     list = function() return {} end,
     isOn = function() return ns.CarrotEnabled() end,
     setOn = function(v) ns.SetCarrotEnabled(v) end,
-    note = function() return "" end,
+    note = function() return ns.RidingTrinketName() or "" end,
   },
   GeneralRow("combat", "Combat / indoors", "Class speed spell", 1, {
     auto = true,
