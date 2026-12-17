@@ -764,7 +764,9 @@ function ns.BuildBody()
   --   mounted: cast the mount you're riding, which dismounts you (casting a
   --     different mount would swap to it) and shows its icon
   --   in a form (Ghost Wolf, Travel Form...): cast it again, which cancels it
-  local lines = { "/leavevehicle" }
+  -- [canexitvehicle]: a bare /leavevehicle says "You can't do that right now"
+  -- on Forever when you aren't in a vehicle.
+  local lines = { "/leavevehicle [canexitvehicle]" }
   local riding = IsMounted() and ns.ActiveMountEntry() or nil
   local default = riding or loc or ground or fly
   local defaultName = default and ns.EntryInfo(default)
