@@ -949,12 +949,22 @@ function ns.Rebuild()
 
   local idx = GetMacroIndexByName(MACRO_NAME)
   if idx == 0 then
-    local _, numChar = GetNumMacros()
-    if numChar >= (MAX_CHARACTER_MACROS or 18) then
-      ns.SetStatus("Your character macro slots are full. Free one up and reload.", true)
+    -- Just try: the character macro limit differs between game versions
+    -- (Forever allows more than 18), so counting against a fixed number
+    -- wrongly reported "full". Only a failed create means it's really full.
+    pcall(CreateMacro, MACRO_NAME, macroIcon, body, true)
+    if GetMacroIndexByName(MACRO_NAME) == 0 then
+      local msg = "Your character macro slots are full. Free one up and reload."
+      -- Say it once per session in chat; the window's status keeps showing it.
+      if ns.macroFullWarned then
+        ns.statusText, ns.statusError = msg, true
+        if ns.UpdateStatus then ns.UpdateStatus() end
+      else
+        ns.macroFullWarned = true
+        ns.SetStatus(msg, true)
+      end
       return
     end
-    CreateMacro(MACRO_NAME, macroIcon, body, true)
   else
     local _, _, current = GetMacroInfo(idx)
     if current ~= body then EditMacro(idx, MACRO_NAME, macroIcon, body) end
