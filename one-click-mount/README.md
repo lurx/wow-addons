@@ -41,6 +41,8 @@ The same files work in both games. The addon detects which one it's running in a
 - **Characters that can't ride yet:** the mount rows are switched off and greyed out ("Can't ride yet"), and your speed spell becomes the button's default until the character learns to ride. Your settings come back as soon as it can ride.
 - **Instant spells from a mount:** if the spell on Shift, Ctrl or Alt is instant for you (like Ghost Wolf with the right talents), holding that key while mounted casts it in one click. Spells with a cast time still just dismount you.
 - **Shared or per-character settings:** settings are shared across your characters by default, and any character can switch to its own copy.
+- **Each character sees only what it has:** with shared settings, a row can hold another class's spell (Ghost Wolf on your shaman, Blink on your mage), an item this character doesn't carry, or a mount it can't ride. Those stay saved for the characters that have them, but are hidden on the others and never go in their macro.
+- **Zone rules without travelling:** "Add zone" on the Locations tab offers your current zone, every zone by continent, and zones by type (desert, forest and grassland, snowy, haunted...). "All desert zones" adds one rule that covers all of them. Up to 5 zone rules.
 - **Editing:** drag slots to move them, hold Ctrl to copy, right-click to clear. Every rule has an on/off switch.
 - **Combat-safe:** the settings window closes during combat and reopens afterwards.
 
@@ -61,8 +63,9 @@ The same files work in both games. The addon detects which one it's running in a
 - **One Mount row:** there's no flying, so a single Mount row is used everywhere.
 - **Mount items:** the Mount row also accepts mount items dragged from your bags.
 - **No special zones yet:** Ahn'Qiraj isn't open in Forever, so the Locations tab shows only your own zones. The Ahn'Qiraj row comes back once it opens.
-- **Riding accessories:** drag gear that raises mount speed into this row (Carrot on a Stick, spurred boots, Riding Skill gloves, and so on). Only such gear is accepted. It's put on as soon as you're on your mount, and what you were wearing goes back when you dismount (or right after combat, if you dismount in combat). Pieces in the row go on in order, and gear you don't carry is skipped. The row starts with Carrot on a Stick.
-- **Riding gear per zone:** drop riding gear into one of Your zones and it's worn only there, on top of the Riding accessories. For example, add "All desert zones" and put The Desert Rose in it.
+- **Riding accessories:** drag gear that raises mount speed into this row, up to 6 pieces (Carrot on a Stick, spurred boots, Riding Skill gloves, The Desert Rose, and so on). Only gear whose tooltip mentions mount speed is accepted. Any slot works: trinkets (both slots), boots, gloves, rings and more. It's put on as soon as you're on your mount, and what you were wearing goes back when you dismount (or right after combat, if you dismount in combat). Pieces in the row go on in order, and gear you don't carry is skipped. The row starts with Carrot on a Stick.
+- **Riding gear per zone:** drop riding gear into one of Your zones and it's worn only there, on top of the Riding accessories. For example, add "All desert zones" and put The Desert Rose in it. Zone types follow [Wowhead's Forever biome guide](https://www.wowhead.com/forever/guide/biomes-overview-guide).
+- **Taking gear off:** a piece that went into an empty slot goes back to the bag slot it came from. If you changed a slot yourself while riding, the addon leaves it alone.
 
 ### EllesmereUI
 
@@ -74,6 +77,13 @@ The same files work in both games. The addon detects which one it's running in a
 - **Its own options section:** One-Click Mount gets a section in EllesmereUI's options, with the same General and Locations pages and a drag-to-bar button (`/ocm eui` opens it).
 - **Matching look:** the One-Click Mount window uses EllesmereUI-style switches in your accent colour, and all text follows your EllesmereUI Global Font, live.
 - **Optional:** without EllesmereUI, the addon uses the game's own look. It works the same in Retail and Forever.
+
+## Slash commands
+
+- `/ocm` opens the settings window.
+- `/ocm eui` opens One-Click Mount's page in EllesmereUI's options.
+- `/ocm debug` prints the button's current macro, for bug reports.
+- `/ocm gear` shows what the riding gear swap sees (Forever), and `/ocm gear trace` logs each swap as it happens.
 
 ## FAQ
 
@@ -92,6 +102,7 @@ Found a bug? [Open an issue on GitHub](https://github.com/lurx/wow-addons/issues
 - what you clicked, where you were, and what happened
 - the output of `/ocm debug`
 - any Lua error text (turn errors on with `/console scriptErrors 1`)
+- for riding gear problems, the output of `/ocm gear`
 
 ## Support
 

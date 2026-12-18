@@ -41,6 +41,8 @@ Everywhere
   spell becomes the default until they learn to ride.
 - Instant spells on Shift / Ctrl / Alt can be cast straight from a mount.
 - Settings are shared across characters, or per character if you switch.
+- Each character sees only what it has: another class's spells, items it
+  doesn't carry and mounts it can't ride stay saved but hidden.
 - Drag a slot to move it, hold Ctrl when you let go to copy, right-click to clear.
 - Each rule has an on/off switch.
 - The settings window closes during combat and reopens afterwards.
