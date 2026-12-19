@@ -606,16 +606,61 @@ local BIOMES = {
     "Thunder Bluff" } },
   { "Volcanic", {} },
 }
+-- Retail adds every expansion's zones on top of the list above. Wowhead has
+-- no biome guide for Retail, so these are sorted by how each zone looks.
+-- Special zones (Undermine, Vashj'ir, AQ) are left out on purpose.
+local RETAIL_BIOMES = {
+  ["Desert"] = { "Uldum", "Vol'dun", "K'aresh" },
+  ["Forest and Grassland"] = { "Terokkar Forest", "Nagrand", "Grizzly Hills", "Howling Fjord",
+    "Sholazar Basin", "Crystalsong Forest", "Twilight Highlands", "The Jade Forest",
+    "Valley of the Four Winds", "Krasarang Wilds", "Vale of Eternal Blossoms", "Timeless Isle",
+    "Gorgrond", "Talador", "Spires of Arak", "Tanaan Jungle", "Azsuna", "Val'sharah", "Highmountain",
+    "Suramar", "Eredath", "Tiragarde Sound", "Drustvar", "Stormsong Valley", "Zuldazar", "Bastion",
+    "Ardenweald", "Ohn'ahran Plains", "Emerald Dream", "Isle of Dorn", "Hallowfall",
+    "Eversong Woods", "Zul'Aman", "Harandar" },
+  ["Marsh and Swamp"] = { "Zangarmarsh", "Sholazar Basin", "Krasarang Wilds", "Dread Wastes",
+    "Nazmir", "Tanaan Jungle" },
+  ["Wasteland"] = { "Hellfire Peninsula", "Netherstorm", "Shadowmoon Valley", "Blade's Edge Mountains",
+    "Dragonblight", "Icecrown", "Dread Wastes", "Townlong Steppes", "Broken Shore", "Krokuun",
+    "Antoran Wastes", "Maldraxxus", "The Maw", "Korthia", "Zereth Mortis", "Voidstorm" },
+  ["Snowy"] = { "Borean Tundra", "Dragonblight", "Icecrown", "The Storm Peaks", "Wintergrasp",
+    "Kun-Lai Summit", "Frostfire Ridge", "Stormheim", "The Azure Span" },
+  ["Mountainous"] = { "Blade's Edge Mountains", "The Storm Peaks", "Twilight Highlands",
+    "Kun-Lai Summit", "Gorgrond", "Frostfire Ridge", "Highmountain", "Stormheim", "Drustvar",
+    "Thaldraszus", "The Waking Shores", "Isle of Dorn", "Zul'Aman" },
+  ["Haunted"] = { "Icecrown", "Drustvar", "Revendreth", "Maldraxxus", "The Maw" },
+  ["Cavernous"] = { "Deepholm", "Zaralek Cavern", "The Ringing Deeps", "Azj-Kahet" },
+  ["Stronghold or City"] = { "Shattrath City", "Dalaran", "Boralus", "Dazar'alor", "Oribos",
+    "Valdrakken", "Dornogal", "Silvermoon City" },
+  ["Volcanic"] = { "Searing Gorge", "Burning Steppes", "Blackrock Mountain", "Un'Goro Crater",
+    "Shadowmoon Valley", "The Waking Shores" },
+}
+
 function ns.BiomeZones(continents)
+  -- Several zones share a name (Nagrand, Shadowmoon Valley), so keep them all.
   local byName = {}
   for _, c in ipairs(continents or ns.ContinentZones()) do
-    for _, z in ipairs(c.zones) do byName[z.name] = byName[z.name] or z end
+    for _, z in ipairs(c.zones) do
+      byName[z.name] = byName[z.name] or {}
+      table.insert(byName[z.name], { id = z.id, name = z.name, continent = c.name })
+    end
   end
   local out = {}
   for _, b in ipairs(BIOMES) do
-    local zones = {}
-    for _, n in ipairs(b[2]) do
-      if byName[n] then zones[#zones + 1] = byName[n] end
+    local names = { unpack(b[2]) }
+    if ns.GAME ~= "Forever" then
+      for _, n in ipairs(RETAIL_BIOMES[b[1]] or {}) do names[#names + 1] = n end
+    end
+    local zones, seen = {}, {}
+    for _, n in ipairs(names) do
+      local list = byName[n] or {}
+      for _, z in ipairs(list) do
+        if not seen[z.id] then
+          seen[z.id] = true
+          local label = #list > 1 and (z.name .. " (" .. z.continent .. ")") or z.name
+          zones[#zones + 1] = { id = z.id, name = label }
+        end
+      end
     end
     if #zones > 0 then
       table.sort(zones, ByName)

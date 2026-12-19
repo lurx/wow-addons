@@ -42,7 +42,7 @@ The same files work in both games. The addon detects which one it's running in a
 - **Instant spells from a mount:** if the spell on Shift, Ctrl or Alt is instant for you (like Ghost Wolf with the right talents), holding that key while mounted casts it in one click. Spells with a cast time still just dismount you.
 - **Shared or per-character settings:** settings are shared across your characters by default, and any character can switch to its own copy.
 - **Each character sees only what it has:** with shared settings, a row can hold another class's spell (Ghost Wolf on your shaman, Blink on your mage), an item this character doesn't carry, or a mount it can't ride. Those stay saved for the characters that have them, but are hidden on the others and never go in their macro.
-- **Zone rules without travelling:** "Add zone" on the Locations tab offers your current zone, every zone by continent, and zones by type (desert, forest and grassland, snowy, haunted...). "All desert zones" adds one rule that covers all of them. Up to 5 zone rules.
+- **Zone rules without travelling:** "Add zone" on the Locations tab offers your current zone, every zone by continent, and zones by type (desert, forest and grassland, snowy, haunted...). "All desert zones" adds one rule that covers all of them. On Retail, zone types include every expansion's zones. Up to 5 zone rules.
 - **Editing:** drag slots to move them, hold Ctrl to copy, right-click to clear. Every rule has an on/off switch.
 - **Combat-safe:** the settings window closes during combat and reopens afterwards.
 
