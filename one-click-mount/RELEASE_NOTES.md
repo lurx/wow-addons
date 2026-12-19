@@ -1,22 +1,34 @@
-Test build of One-Click Mount for WoW Retail (Midnight).
+One-Click Mount 1.0.0 for WoW Retail (Midnight) and WoW Forever.
 
-**Install:** download `OneClickMount-<version>.zip` below, unzip, and put the `OneClickMount` folder in `World of Warcraft/_retail_/Interface/AddOns/`. Then type `/ocm`, drag your mounts into the rows, and drag the icon at the top right onto your action bar.
+One action bar button that picks the right mount or movement spell for where you are.
 
-**New in 1.3.0**
-- EllesmereUI users get a One-Click Mount section in EllesmereUI's own options panel, with the same General and Locations pages and a drag-to-bar button (`/ocm eui` opens it).
-- With EllesmereUI, every rule uses an EllesmereUI-style switch in your accent colour, and all text follows your EllesmereUI Global Font (live).
-- New icon.
-- `/ocm font` prints font details for troubleshooting.
+**Install:** download `OneClickMount-1.0.0.zip`, unzip it, and put the `OneClickMount` folder in your AddOns folder: `World of Warcraft/_retail_/Interface/AddOns/` or `World of Warcraft/_forever_/Interface/AddOns/`. The same files work in both games. Then type `/ocm`, drag your mounts into the rows, and drag the icon at the top right onto your action bar. You need one free character macro slot.
 
-**Since 1.2**
-- Optional EllesmereUI skin for the One-Click Mount window.
-- Outdoors but mounting not allowed (Trading Post, Lorewalking areas): the button switches to your class speed spell, and back when you leave.
-- Mounted on the ground, the button shows your mount and dismounts you.
-- "Summon Random Favorite Mount" works in the Flying and Ground rows.
+**Everywhere**
+- In combat or indoors, the button casts your class speed spell (Ghost Wolf, Aspect of the Cheetah, Travel Form, Divine Steed...), picked for your class and spec.
+- Shift, Ctrl and Alt rows hold any mount, spell or item.
+- Mount rows: drag mounts from the Mount Journal. Several mounts in one row are picked at random, and "Summon Random Favorite Mount" works too.
+- One click ends what's active: it dismounts you, cancels Ghost Wolf or Travel Form, or leaves a vehicle.
+- Your own zone rules: "Add zone" offers your current zone, any zone by continent, or zones by type (desert, snowy, haunted...), with no travelling needed. Up to 5 zone rules.
+- Settings are shared across characters, or kept per character. Each character sees only the spells, items and mounts it can use.
+- Characters that can't ride yet get their speed spell until they learn to ride.
+- Drag slots to move them, hold Ctrl to copy, right-click to clear. Every rule has an on/off switch.
 
-**Highlights**
-- One button: class speed spell in combat/indoors, Shift/Ctrl/Alt mounts, Flying where you can fly, Ground elsewhere.
-- Special zones: Qiraji tanks in Ahn'Qiraj, the G-99 in Undermine, underwater mounts in Vashj'ir.
-- Your own zone rules, random pools, drag-and-drop between slots.
+**Retail**
+- Flying mounts where you can fly, Ground mounts elsewhere. Dismounting in mid-air is optional and off by default.
+- Special zones: Qiraji tanks in Ahn'Qiraj, the G-99 Breakneck in Undermine, underwater mounts in Vashj'ir.
+- Where mounting isn't allowed outdoors (Trading Post, Lorewalking areas), the button switches to your speed spell.
+- Zone types include every expansion's zones.
 
-Found a bug? Open an issue with what happened, the output of `/ocm debug`, and any Lua error.
+**Forever**
+- One Mount row, which also takes mount items from your bags.
+- Riding accessories: drag gear that raises mount speed (Carrot on a Stick, spurred boots, Riding Skill gloves, The Desert Rose...). The addon puts it on once you're mounted and puts your own gear back when you dismount. Pieces in empty slots go back to the bag slot they came from.
+- Riding gear per zone, for example The Desert Rose in desert zones only. Zone types follow Wowhead's Forever biome guide.
+
+**EllesmereUI Support**
+- One-Click Mount gets its own section in EllesmereUI's options (`/ocm eui`), with matching switches in your accent colour and your EllesmereUI font.
+
+---
+
+## Support & Feature requests
+Found a bug or have a suggestion? Open an issue at https://github.com/lurx/wow-addons/issues with what happened, the output of `/ocm debug`, and any Lua error.

@@ -58,6 +58,7 @@ jobs:
             "OneClickMount-${{ steps.v.outputs.version }}.zip" \
             --target "$GITHUB_SHA" \
             --title "One-Click Mount ${{ steps.v.outputs.version }}" \
+            --latest \
             --notes-file one-click-mount/RELEASE_NOTES.md
 
       # CurseForge: uploads the same zip when the .toc has an X-Curse-Project-ID
