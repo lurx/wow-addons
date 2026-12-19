@@ -5,8 +5,8 @@ One action bar button that picks the right mount or movement spell for where you
 Created by Lurx.
 
 <p>
-  <img src="screenshots/general.png" alt="General tab: Flying, Ground and Combat rules, plus Shift, Ctrl and Alt modifiers" width="32%">
-  <img src="screenshots/locations.png" alt="Locations tab: Ahn'Qiraj, Undermine and Vashj'ir, plus a custom Silvermoon City rule" width="32%">
+  <img src="screenshots/retail-default-general.png" alt="Retail, General tab: Flying, Ground and Combat rules, plus Shift, Ctrl and Alt modifiers" width="32%">
+  <img src="screenshots/retail-default-locations.png" alt="Retail, Locations tab: Ahn'Qiraj, Undermine and Vashj'ir, and Your zones with the Add zone button" width="32%">
   <img src="screenshots/hunter.png" alt="General tab on a Hunter: the combat spell switches to Aspect of the Cheetah automatically" width="32%">
 </p>
 
@@ -48,6 +48,11 @@ The same files work in both games. The addon detects which one it's running in a
 
 ### Retail
 
+<p>
+  <img src="screenshots/retail-default-general.png" alt="Retail, General tab: Flying, Ground and Combat / indoors, and Shift, Ctrl and Alt" width="40%">
+  <img src="screenshots/retail-default-locations.png" alt="Retail, Locations tab: Ahn'Qiraj, Undermine and Vashj'ir, and Your zones" width="40%">
+</p>
+
 - **Flying and Ground rows:** Flying takes only flying mounts, Ground takes only ground mounts, and modifier rows take anything. Where you can't fly, Ground takes over.
 - **Dismount while flying (optional):** off by default, so a click in the air never drops you out of the sky.
 - **Special zones:** Qiraji tanks in Ahn'Qiraj, the G-99 Breakneck in Undermine, and underwater mounts while swimming in Vashj'ir.
@@ -70,9 +75,18 @@ The same files work in both games. The addon detects which one it's running in a
 ### EllesmereUI
 
 <p>
-  <img src="screenshots/forever-ellesmere-general.png" alt="General tab with the EllesmereUI skin (Forever)" width="40%">
-  <img src="screenshots/forever-ellesmere-locations.png" alt="Locations tab with the EllesmereUI skin (Forever)" width="40%">
+  <img src="screenshots/retail-dark-general.png" alt="General tab with the EllesmereUI look (Retail)" width="40%">
+  <img src="screenshots/retail-dark-locations.png" alt="Locations tab with the EllesmereUI look (Retail)" width="40%">
 </p>
+<p>
+  <img src="screenshots/retail-ellesmere-general.png" alt="One-Click Mount's section in EllesmereUI's options (Retail)" width="81%">
+</p>
+<p>
+  <img src="screenshots/forever-ellesmere-general.png" alt="General tab with the EllesmereUI look (Forever)" width="40%">
+  <img src="screenshots/forever-ellesmere-locations.png" alt="Locations tab with the EllesmereUI look (Forever)" width="40%">
+</p>
+
+*Retail: the One-Click Mount window with EllesmereUI, and its section in EllesmereUI's options. Forever: the same window.*
 
 - **Its own options section:** One-Click Mount gets a section in EllesmereUI's options, with the same General and Locations pages and a drag-to-bar button (`/ocm eui` opens it).
 - **Matching look:** the One-Click Mount window uses EllesmereUI-style switches in your accent colour, and all text follows your EllesmereUI Global Font, live.
