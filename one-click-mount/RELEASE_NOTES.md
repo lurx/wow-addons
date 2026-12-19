@@ -1,4 +1,4 @@
-One-Click Mount 1.0.0: the first public release, for WoW Retail (Midnight) and WoW Forever.
+One-Click Mount 1.0.0 for WoW Retail (Midnight) and WoW Forever.
 
 One action bar button that picks the right mount or movement spell for where you are.
 
@@ -25,7 +25,10 @@ One action bar button that picks the right mount or movement spell for where you
 - Riding accessories: drag gear that raises mount speed (Carrot on a Stick, spurred boots, Riding Skill gloves, The Desert Rose...). The addon puts it on once you're mounted and puts your own gear back when you dismount. Pieces in empty slots go back to the bag slot they came from.
 - Riding gear per zone, for example The Desert Rose in desert zones only. Zone types follow Wowhead's Forever biome guide.
 
-**EllesmereUI (optional)**
+**EllesmereUI Support**
 - One-Click Mount gets its own section in EllesmereUI's options (`/ocm eui`), with matching switches in your accent colour and your EllesmereUI font.
 
-Found a bug? Open an issue at https://github.com/lurx/wow-addons/issues with what happened, the output of `/ocm debug`, and any Lua error.
+---
+
+## Support & Feature requests
+Found a bug or have a suggestion? Open an issue at https://github.com/lurx/wow-addons/issues with what happened, the output of `/ocm debug`, and any Lua error.
