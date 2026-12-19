@@ -1,8 +1,12 @@
-One-Click Mount 1.0.0 for WoW Retail (Midnight) and WoW Forever.
+One-Click Mount 1.0.1 for WoW Retail (Midnight) and WoW Forever.
 
+**Fixed in 1.0.1**
+- Riding accessories (Forever): a piece of riding gear, such as Carrot on a Stick, could show as "Wrong" when the game hadn't loaded the item's details yet. The addon now waits for the item to load before checking it, and the row updates on its own.
+
+**About One-Click Mount**
 One action bar button that picks the right mount or movement spell for where you are.
 
-**Install:** download `OneClickMount-1.0.0.zip`, unzip it, and put the `OneClickMount` folder in your AddOns folder: `World of Warcraft/_retail_/Interface/AddOns/` or `World of Warcraft/_forever_/Interface/AddOns/`. The same files work in both games. Then type `/ocm`, drag your mounts into the rows, and drag the icon at the top right onto your action bar. You need one free character macro slot.
+**Install:** download `OneClickMount-1.0.1.zip`, unzip it, and put the `OneClickMount` folder in your AddOns folder: `World of Warcraft/_retail_/Interface/AddOns/` or `World of Warcraft/_forever_/Interface/AddOns/`. The same files work in both games. Then type `/ocm`, drag your mounts into the rows, and drag the icon at the top right onto your action bar. You need one free character macro slot.
 
 **Everywhere**
 - In combat or indoors, the button casts your class speed spell (Ghost Wolf, Aspect of the Cheetah, Travel Form, Divine Steed...), picked for your class and spec.
