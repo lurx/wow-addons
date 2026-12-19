@@ -340,7 +340,8 @@ function ns.Accepts(rowKey, e)
     return false, "Only underwater mounts work in Vashj'ir's row."
   end
   if rowKey == "gear" then
-    if ns.IsRidingGear(e) then return true end
+    local gear = ns.IsRidingGear(e)
+    if gear or gear == nil then return true end -- nil: still loading, judge it later
     return false, "Only gear that raises mount speed goes here."
   end
   if rowKey ~= "flying" and rowKey ~= "ground" then return true end
@@ -1193,8 +1194,16 @@ function ns.IsRidingGear(e)
   if not e or e.kind ~= "item" or not e.id then return false end
   local key = e.link or e.id
   if gearCache[key] ~= nil then return gearCache[key] end
+  -- Until the game has loaded the item, its tooltip is only "Retrieving item
+  -- information". Don't judge (or cache) it yet: ask for it, and say "not yet".
+  local loaded = C_Item and C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(e.id)
+  if loaded == nil then loaded = GetItemInfo and GetItemInfo(e.id) ~= nil end
+  if not loaded then
+    if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(e.id) end
+    return nil
+  end
   local lines = TooltipLines(e)
-  if #lines == 0 then return false end -- not loaded yet: ask again later
+  if #lines == 0 then return nil end
   local yes = false
   for _, t in ipairs(lines) do
     local l = t:lower()
@@ -1456,7 +1465,7 @@ gear:RegisterEvent("PLAYER_REGEN_ENABLED")
 gear:RegisterEvent("PLAYER_ENTERING_WORLD")
 gear:RegisterEvent("BAG_UPDATE_DELAYED")
 gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-local hadGear
+local hadGear, itemRefreshQueued
 gear:SetScript("OnEvent", function(_, event)
   if ns.gearTrace and event ~= "BAG_UPDATE_DELAYED" and event ~= "GET_ITEM_INFO_RECEIVED" then
     print(("|cff66ccffOCM gear %.1f:|r %s, mounted: %s"):format(GetTime(), event, tostring(IsMounted())))
@@ -1467,6 +1476,13 @@ gear:SetScript("OnEvent", function(_, event)
     if has ~= hadGear then
       hadGear = has
       if ns.RefreshUI then ns.RefreshUI() end
+    elseif event == "GET_ITEM_INFO_RECEIVED" and not itemRefreshQueued then
+      -- An item in a row may have just loaded: redraw once, shortly after.
+      itemRefreshQueued = true
+      C_Timer.After(0.3, function()
+        itemRefreshQueued = false
+        if ns.RefreshUI then ns.RefreshUI() end
+      end)
     end
   elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
     -- The game refuses gear changes while you're casting, so the gear goes
