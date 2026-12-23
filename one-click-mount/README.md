@@ -7,10 +7,10 @@ Created by Lurx.
 <p>
   <img src="screenshots/retail-default-general.png" alt="Retail, General tab: Flying, Ground and Combat rules, plus Shift, Ctrl and Alt modifiers" width="32%">
   <img src="screenshots/retail-default-locations.png" alt="Retail, Locations tab: Ahn'Qiraj, Undermine and Vashj'ir, and Your zones with the Add zone button" width="32%">
-  <img src="screenshots/hunter.png" alt="General tab on a Hunter: the combat spell switches to Aspect of the Cheetah automatically" width="32%">
+  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Riding accessories with Carrot on a Stick, Combat / indoors, and Shift, Ctrl and Alt" width="32%">
 </p>
 
-*Retail: General tab · Locations tab · the same rules on a Hunter, where the combat spell switches to Aspect of the Cheetah by itself.*
+*Retail: General tab · Locations tab · Forever: General tab, with Riding accessories.*
 
 ## Install
 
@@ -61,8 +61,8 @@ The same files work in both games. The addon detects which one it's running in a
 ### Forever
 
 <p>
-  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Riding accessories, Combat / indoors, and Shift, Ctrl and Alt" width="40%">
-  <img src="screenshots/forever-default-locations.png" alt="Forever, Locations tab: your own zones, with a Mulgore rule" width="40%">
+  <img src="screenshots/forever-default-general.png" alt="Forever, General tab: one Mount row, Riding accessories with Carrot on a Stick, Combat / indoors, and Shift, Ctrl and Alt" width="40%">
+  <img src="screenshots/forever-default-locations.png" alt="Forever, Locations tab: your own zones, with a Mulgore rule and a Desert zones rule holding The Desert Rose" width="40%">
 </p>
 
 - **One Mount row:** there's no flying, so a single Mount row is used everywhere.
