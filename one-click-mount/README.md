@@ -79,14 +79,11 @@ The same files work in both games. The addon detects which one it's running in a
   <img src="screenshots/retail-dark-locations.png" alt="Locations tab with the EllesmereUI look (Retail)" width="40%">
 </p>
 <p>
-  <img src="screenshots/retail-ellesmere-general.png" alt="One-Click Mount's section in EllesmereUI's options (Retail)" width="81%">
-</p>
-<p>
   <img src="screenshots/forever-ellesmere-general.png" alt="General tab with the EllesmereUI look (Forever)" width="40%">
   <img src="screenshots/forever-ellesmere-locations.png" alt="Locations tab with the EllesmereUI look (Forever)" width="40%">
 </p>
 
-*Retail: the One-Click Mount window with EllesmereUI, and its section in EllesmereUI's options. Forever: the same window.*
+*The One-Click Mount window with EllesmereUI: Retail, then Forever.*
 
 - **Its own options section:** One-Click Mount gets a section in EllesmereUI's options, with the same General and Locations pages and a drag-to-bar button (`/ocm eui` opens it).
 - **Matching look:** the One-Click Mount window uses EllesmereUI-style switches in your accent colour, and all text follows your EllesmereUI Global Font, live.

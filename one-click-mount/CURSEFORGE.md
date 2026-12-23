@@ -49,7 +49,6 @@ Optional. With EllesmereUI, One-Click Mount gets its own page in EllesmereUI's o
 
 ![General tab with EllesmereUI](https://raw.githubusercontent.com/lurx/wow-addons/main/one-click-mount/screenshots/retail-dark-general.png) ![Locations tab with EllesmereUI (Forever)](https://raw.githubusercontent.com/lurx/wow-addons/main/one-click-mount/screenshots/forever-ellesmere-locations.png)
 
-![One-Click Mount's page in EllesmereUI's options](https://raw.githubusercontent.com/lurx/wow-addons/main/one-click-mount/screenshots/retail-ellesmere-general.png)
 
 ## FAQ
 
