@@ -1189,11 +1189,17 @@ local function TooltipLines(e)
 end
 
 local gearCache = {}
+-- Riding gear we know about, accepted without reading the tooltip.
+local KNOWN_GEAR = {
+  [11122] = true,  -- Carrot on a Stick
+  [25653] = true,  -- Riding Crop
+  [274648] = true, -- The Desert Rose
+}
 -- Is this entry gear that raises mount speed? (Cached once the item loads.)
 function ns.IsRidingGear(e)
   if not e or e.kind ~= "item" or not e.id then return false end
   local key = e.link or e.id
-  if gearCache[key] ~= nil then return gearCache[key] end
+  if KNOWN_GEAR[e.id] or gearCache[key] then return true end
   -- Until the game has loaded the item, its tooltip is only "Retrieving item
   -- information". Don't judge (or cache) it yet: ask for it, and say "not yet".
   local loaded = C_Item and C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(e.id)
@@ -1212,7 +1218,10 @@ function ns.IsRidingGear(e)
     end
     if yes then break end
   end
-  gearCache[key] = yes
+  -- Only a "yes" is remembered. Right after login the game can hand back a
+  -- tooltip that's still missing its Equip: lines, so a "no" is checked again
+  -- next time instead of sticking for the whole session.
+  if yes then gearCache[key] = true end
   return yes
 end
 
@@ -1319,6 +1328,9 @@ function ns.DebugGear()
   for i, e in ipairs(ns.GearSlots()) do
     p(i, e.name or e.id, "gear:", tostring(ns.IsRidingGear(e)), "owned:", tostring(Owned(e)),
       "slot type:", tostring(EquipLoc(e.id)))
+    if not ns.IsRidingGear(e) then
+      for _, t in ipairs(TooltipLines(e)) do p("    tooltip:", t) end
+    end
   end
   local wanted = ns.WantedGear()
   p("would wear here:", #wanted)
