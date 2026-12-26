@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- A Beast tab in Blizzard's Talents window, next to Primary and Secondary.
+-- A Pet tab in Blizzard's Talents window, next to Primary and Secondary.
 --
 -- It isn't part of Blizzard's own tab system: adding to that, or selecting its
 -- tabs from an addon, taints the window, and then Apply Changes stops working.
@@ -19,8 +19,20 @@ function ns.CanOpenTab()
   return tab ~= nil and ns.db.tab and frame:IsVisible() and frame.TabSystem:IsShown()
 end
 
+-- Blizzard's ButtonsParent covers the whole window, tabs included, and takes the
+-- mouse. Anything below it shows but can't be clicked. Its level isn't fixed: it
+-- moves along when the window is raised or nested, so measure instead of assuming.
+local function RaiseTabs()
+  local frame = Talents()
+  local top = frame.ButtonsParent and frame.ButtonsParent:GetFrameLevel() or 0
+  for _, theirs in ipairs(frame.TabSystem.tabs) do top = math.max(top, theirs:GetFrameLevel()) end
+  tab:SetFrameLevel(top + 10)
+  back:SetFrameLevel(top + 10)
+end
+
 function ns.UpdateTab()
   if not tab then return end
+  RaiseTabs()
   local show = ns.db.tab and Talents().TabSystem:IsShown()
   tab:SetShown(show)
   if not show and ns.IsTabOpen() then ns.CloseTree() end
@@ -33,7 +45,6 @@ local function CreateTab(parent, height)
   b.selectedFontObject, b.unselectedFontObject = GameFontHighlight, GameFontNormal
   b:SetHighlightFontObject(GameFontHighlight)
   b.GetTextYOffset = function() return -4 end
-  b:SetFrameLevel(1020) -- Blizzard's tabs are at 1010
   b:SetHeight(height)
   b:HandleRotation()
   b:SetTabHeight(height)
@@ -74,9 +85,14 @@ function ns.StartTab()
   tab = CreateTab(frame, height)
   tab:SetPoint("LEFT", last, "RIGHT", 1, 0)
   tab:SetTabWidth(last:GetWidth())
-  tab:SetText("Beast")
+  tab:SetText("Pet")
   tab:SetScript("OnClick", function()
-    ns.OpenTab()
+    -- Lua errors are hidden by default, and the tab would just seem dead.
+    local ok, err = pcall(ns.OpenTab)
+    if not ok then
+      ns.CloseTree()
+      print("|cff66ccffBeast Talents:|r the Pet tab couldn't open: " .. tostring(err))
+    end
     if ns.IsTabOpen() then PlaySound(SOUNDKIT.UI_CLASS_TALENT_TAB) end
   end)
   back = CreateTab(frame, height)

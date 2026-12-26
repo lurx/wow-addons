@@ -25,7 +25,10 @@ function Frame:CreateFontString() return new("FontString", nil, self) end
 function Frame:SetText(t) self.text = t end
 function Frame:GetText() return self.text end
 function Frame:GetStringWidth() return 80 end
-function Frame:GetFrameLevel() return 1 end
+function Frame:GetFrameLevel() return self.level or 1 end
+function Frame:SetFrameLevel(l) self.level = l end
+function Frame:GetFrameStrata() return self.strata or "MEDIUM" end
+function Frame:SetFrameStrata(s) self.strata = s end
 function Frame:GetEffectiveScale() return 1 end
 function Frame:GetChildren() return unpack(self.kids) end
 function Frame:SetID(i) self.id = i end
@@ -363,7 +366,7 @@ trainerType, pet.family, pet.id = 3, "Boar", 5
 fire("TRAINER_SHOW")
 check("boar keeps Blizzard's window", BeastTalentsFrame:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
 
--- The Beast tab in Blizzard's Talents window.
+-- The Pet tab in Blizzard's Talents window.
 SlashCmdList.BEASTTALENTS("debug")
 ClassTrainerFrame.shown = false
 pet.family, pet.id = "Bear", 4
@@ -373,6 +376,8 @@ PlayerSpellsFrame.TalentsFrame = talents
 talents.ClassBackground = new("Texture", nil, talents)
 talents.ClassBackground.left, talents.ClassBackground.top = 300, 900
 talents.TabSystem = new("Frame", nil, talents)
+talents.ButtonsParent = new("Frame", nil, talents)
+talents.ButtonsParent.level = 1130 -- covers the tabs and takes the mouse
 local primary, secondary = new("Button", nil, talents.TabSystem), new("Button", nil, talents.TabSystem)
 talents.TabSystem.tabs = { primary, secondary }
 for _, b in ipairs(talents.TabSystem.tabs) do
@@ -385,7 +390,8 @@ class = "MAGE"; loadTalents()
 check("no tab for a mage", #talents.kids, before)
 class = "HUNTER"; loadTalents()
 local beast, back = talents.kids[before + 1], talents.kids[before + 2]
-check("tab shows", beast.text .. tostring(beast.shown), "Beasttrue")
+check("tab shows", beast.text .. tostring(beast.shown), "Pettrue")
+check("tab is above what takes the mouse", beast.level > 1130 and back.level > 1130, true)
 check("nothing of Blizzard's is secure", talents.secure or PlayerSpellsFrame.secure, nil)
 beast:Click()
 local T = BeastTalentsFrameTab
@@ -395,6 +401,9 @@ check("no train button", T.detail.train.shown, false)
 check("can open Beast Training", T.detail.open.shown and T.detail.open.attr.type, "spell")
 talents.ClassBackground.left = 350; T.scripts.OnUpdate(T)
 check("follows the window", T.point[4], 350)
+PlayerSpellsFrame.strata, PlayerSpellsFrame.level = "DIALOG", 40; T.scripts.OnUpdate(T)
+check("stays above a lifted window", T.strata .. T.level, "DIALOG5640")
+PlayerSpellsFrame.strata = nil
 back:Click()
 check("back to the talents", T:IsShown() or primary.alpha ~= 1 or back.shown or beast.isSelected, false)
 beast:Click(); secondary:Click()

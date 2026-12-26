@@ -6,7 +6,7 @@ local ADDON, ns = ...
 --
 -- It comes in three looks, each a window of its own that is built when first
 -- needed: like Blizzard's Talents window, EllesmereUI (see Options.lua), and a wide
--- one without borders that fills the Beast tab of the Talents window (see Tab.lua).
+-- one without borders that fills the Pet tab of the Talents window (see Tab.lua).
 -- EllesmereUI's skin can't be taken off a frame again, so switching looks swaps
 -- one window for the other instead of repainting.
 
@@ -28,7 +28,7 @@ local COLORS = {
 local windows = {}                 -- [look] = { frame, tiles, tierLabels, cards, chips, fonts, eui }
 local W                            -- the look in use, one of the above
 local P                            -- its frame; nil until first opened
-local inTab                        -- W is the one for the Beast tab
+local inTab                        -- W is the one for the Pet tab
 local eui                          -- EllesmereUI's skin functions when W wears its look
 local tiles, tierLabels, cards, chips
 local family, pick                 -- shown family; pick = { key, rank, byPlayer, auto }
@@ -843,6 +843,16 @@ function ns.PlaceTab()
   local area = PlayerSpellsFrame.TalentsFrame.ClassBackground
   local x, y = area:GetLeft(), area:GetTop()
   local scale = area:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  -- Stay on top. HIGH does it for the window's normal strata, but other addons can
+  -- lift the window (EllesmereUI does, next to a moved character window).
+  local strata, level = PlayerSpellsFrame:GetFrameStrata(), 4100
+  if strata == "HIGH" or strata == "DIALOG" then
+    level = math.min(PlayerSpellsFrame:GetFrameLevel() + 5600, 9000)
+  else
+    strata = "HIGH"
+  end
+  if P:GetFrameStrata() ~= strata then P:SetFrameStrata(strata) end
+  if P:GetFrameLevel() < level then P:SetFrameLevel(level) end
   if not (x and y) or (P.x == x and P.y == y and P.scale == scale) then return end
   P.x, P.y, P.scale = x, y, scale
   P:SetScale(scale)

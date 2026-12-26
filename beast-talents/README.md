@@ -4,7 +4,7 @@ Turns the Beast Training window in WoW Forever into a talent tree for your pet. 
 
 Created by Lurx.
 
-> **In development.** This is a dev build with one family, bears. The new look, the EllesmereUI look and the Beast tab haven't been tested in the game yet, and neither has training a rank.
+> **In development.** This is a dev build with one family, bears. The new look, the EllesmereUI look and the Pet tab haven't been tested in the game yet, and neither has training a rank.
 
 ## How it works
 
@@ -17,13 +17,13 @@ Created by Lurx.
 - Click a square to pick the best rank your pet can take, or pick a rank yourself from the numbers below the tree. Then press **Train**.
 - `/beast` opens the tree anywhere, to look around without training.
 
-## The Beast tab
+## The Pet tab
 
-Hunters also get a **Beast** tab in the Talents window, next to Primary and Secondary. It shows the same tree, with your pet's current ranks and points.
+Hunters also get a **Pet** tab in the Talents window, next to Primary and Secondary. It shows the same tree, with your pet's current ranks and points.
 
 - Training still needs Beast Training. **Open Beast Training** at the bottom of the tab casts it for you, and the normal tree opens.
 - The tab always wears the Talents window's look.
-- Turn it off with **Show a Beast tab in the Talents window** in the options.
+- Turn it off with **Show a Pet tab in the Talents window** in the options.
 
 ## Looks
 
