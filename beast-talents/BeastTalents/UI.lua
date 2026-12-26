@@ -55,8 +55,8 @@ local function SetSizes()
     -- HEAD is the title bar, then the family dropdown and points, then
     -- happiness and loyalty. GUTTER makes room for the "Level 10" labels inside
     -- the first branch.
-    WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT = 560, 8, 82 + CARE_H, 40, 76, 34, 24
-    TILE, LANE, STEP = 26, 34, 6
+    WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT = 712, 8, 82 + CARE_H, 40, 76, 34, 24
+    TILE, LANE, STEP = 26, 46, 6
   end
 end
 
@@ -647,15 +647,19 @@ local function BuildTalentArt()
 end
 
 local function BuildPoints()
-  P.points = P:CreateFontString(nil, "ARTWORK", eui and "GameFontNormalLarge" or "Game32Font_Shadow2")
-  P.pointsLabel = Text(P, eui and "GameFontHighlight" or "SystemFont_Shadow_Med1", "RIGHT")
+  -- Above the glow of the gold line, which reaches up into the strip.
+  local strip = CreateFrame("Frame", nil, P)
+  strip:SetAllPoints()
+  strip:SetFrameLevel(P:GetFrameLevel() + 6)
+  P.points = strip:CreateFontString(nil, "ARTWORK", eui and "GameFontNormalLarge" or "Game32Font_Shadow2")
+  P.pointsLabel = Text(strip, eui and "GameFontHighlight" or "SystemFont_Shadow_Med1", "RIGHT")
   if eui then
     eui.Font(P.points)
     W.fonts[#W.fonts + 1] = P.points
     P.points:SetPoint("TOPRIGHT", -EDGE - 8, -33)
     P.pointsLabel:SetPoint("RIGHT", P.points, "LEFT", -8, 0)
   else
-    P.pointsBox = CreateFrame("Frame", nil, P)
+    P.pointsBox = CreateFrame("Frame", nil, strip)
     P.pointsBox:SetSize(48, 36)
     P.pointsBox:SetPoint("TOPRIGHT", inTab and -20 or -EDGE - 10, inTab and -5 or -29)
     local box = P.pointsBox:CreateTexture(nil, "ARTWORK")
@@ -666,7 +670,7 @@ local function BuildPoints()
     P.points:SetPoint("CENTER")
     P.pointsLabel:SetPoint("RIGHT", P.pointsBox, "LEFT", -8, 0)
   end
-  P.sub = Text(P)
+  P.sub = Text(strip)
   P.sub:SetPoint("TOPLEFT", inTab and 200 or eui and EDGE + 8 or 72, inTab and -17 or -57)
   P.sub:SetTextColor(0.7, 0.7, 0.7)
 end

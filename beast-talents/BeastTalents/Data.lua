@@ -90,6 +90,7 @@ ns.SKILLS = {
     { 24446, 24475, 20, 5 }, { 24447, 24476, 30, 15 }, { 24448, 24477, 40, 45 }, { 24449, 24478, 50, 90 } } },
   nature = { name = "Nature Resistance", icon = 136085, ranks = {
     { 24492, 24494, 20, 5 }, { 24502, 24511, 30, 15 }, { 24503, 24512, 40, 45 }, { 24504, 24513, 50, 90 } } },
+  -- Rank 4 really is for level 40: Beast Training lists it so, unlike the others.
   shadow = { name = "Shadow Resistance", icon = 136121, ranks = {
     { 24488, 24490, 20, 5 }, { 24505, 24514, 30, 15 }, { 24506, 24515, 40, 45 }, { 24507, 24516, 40, 90 } } },
 }
