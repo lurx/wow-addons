@@ -376,4 +376,459 @@ ns.TAUGHT_BY = {
       { "Zulian Stalker", "Cat", 61, 61, 1977, nil, nil, "Elite" },
     },
   },
+  dive = {
+    { -- rank 1
+      { "Greater Kraul Bat", "Bat", 26, 26, 491, nil, nil, "Elite" },
+      { "Blind Hunter", "Bat", 27, 27, 491, nil, nil, "Rare Elite" },
+      { "Young Mesa Buzzard", "Carrion Bird", 31, 32, 45, 65, 38 },
+      { "Mesa Buzzard", "Carrion Bird", 34, 35, 45, 59, 67 },
+      { "Noxious Flayer", "Wind Serpent", 35, 36, 15, 42, 26 },
+      { "Wayward Buzzard", "Carrion Bird", 35, 37, 3, 43, 53 },
+      { "Dread Flyer", "Carrion Bird", 36, 37, 405, 59, 51 },
+      { "Noxious Reaver", "Wind Serpent", 37, 38, 15, 39, 41 },
+      { "Shrike Bat", "Bat", 37, 38, 1337, nil, nil, "Elite" },
+      { "Noxious Shredder", "Wind Serpent", 38, 39, 15, 41, 55 },
+    },
+    { -- rank 2
+      { "Roc", "Carrion Bird", 41, 43, 440, 49, 29 },
+      { "Vale Screecher", "Wind Serpent", 41, 43, 357, 57, 61 },
+      { "Fire Roc", "Carrion Bird", 43, 45, 440, 43, 42 },
+      { "Rogue Vale Screecher", "Wind Serpent", 44, 46, 357, 53, 47 },
+      { "Greater Firebird", "Carrion Bird", 46, 46, 440, 47, 35, "Rare" },
+      { "Searing Roc", "Carrion Bird", 47, 49, 440, 39, 68 },
+      { "Ironbeak Owl", "Bird of Prey", 48, 49, 361, 49, 82 },
+      { "Arash-ethis", "Wind Serpent", 49, 49, 357, 42, 25, "Rare" },
+    },
+    { -- rank 3
+      { "Spawn of Hakkar", "Wind Serpent", 49, 49, 1477, nil, nil, "Elite" },
+      { "Dark Screecher", "Bat", 50, 51, 1584 },
+      { "Ironbeak Hunter", "Bird of Prey", 50, 51, 361, 41, 57 },
+      { "Carrion Vulture", "Carrion Bird", 50, 52, 28, 35, 61 },
+      { "Olm the Wise", "Bird of Prey", 52, 52, 361, 55, 26, "Rare" },
+      { "Spiteflayer", "Carrion Bird", 52, 52, 4, 60, 40, "Rare" },
+      { "Ironbeak Screecher", "Bird of Prey", 52, 53, 361, 58, 16 },
+      { "Plaguebat", "Bat", 53, 55, 139, 29, 71 },
+      { "Winterspring Owl", "Bird of Prey", 54, 56, 618, 61, 34 },
+      { "Zaricotl", "Carrion Bird", 55, 55, 3, 35, 55, "Rare Elite" },
+      { "Plaguewing Vulture", "Carrion Bird", 56, 58, 28, 55, 82 },
+      { "Winterspring Screecher", "Bird of Prey", 57, 59, 618, 60, 19 },
+      { "Vale Screamer", "Wind Serpent", 60, 60, 357, 53, 51 },
+    },
+  },
+  charge = {
+    { -- rank 1
+      { "Mottled Boar", "Boar", 1, 2, 14, 41, 65 },
+      { "Young Thistle Boar", "Boar", 1, 2, 141, 56, 44 },
+      { "Thistle Boar", "Boar", 2, 3, 141, 57, 37 },
+      { "Small Crag Boar", "Boar", 3, 3, 1, 21, 73 },
+      { "Battleboar", "Boar", 3, 4, 215, 57, 83 },
+      { "Bristleback Battleboar", "Boar", 4, 5, 215, 60, 79 },
+      { "Crag Boar", "Boar", 5, 6, 1, 43, 60 },
+      { "Stonetusk Boar", "Boar", 5, 6, 12, 39, 87 },
+      { "Dire Mottled Boar", "Boar", 6, 7, 14, 50, 39 },
+      { "Large Crag Boar", "Boar", 6, 7, 1, 46, 46 },
+      { "Porcine Entourage", "Boar", 7, 7, 12, 70, 79 },
+      { "Elder Crag Boar", "Boar", 7, 8, 1, 32, 46 },
+      { "Rockhide Boar", "Boar", 7, 8, 12, 56, 77 },
+      { "Elder Mottled Boar", "Boar", 8, 9, 14, 43, 22 },
+      { "Princess", "Boar", 9, 9, 12, 70, 79 },
+      { "Scarred Crag Boar", "Boar", 9, 10, 1, 79, 51 },
+      { "Corrupted Mottled Boar", "Boar", 10, 11, 14, 37, 39 },
+      { "Longsnout", "Boar", 10, 11, 12, 25, 83 },
+      { "Mountain Boar", "Boar", 10, 11, 38, 34, 34 },
+    },
+    { -- rank 2
+      { "Young Goretusk", "Boar", 12, 13, 40, 53, 39 },
+      { "Goretusk", "Boar", 14, 15, 40, 46, 58 },
+      { "Mangy Mountain Boar", "Boar", 14, 15, 38, 61, 63 },
+      { "Elder Mountain Boar", "Boar", 16, 17, 38, 67, 40 },
+      { "Great Goretusk", "Boar", 16, 17, 44, 33, 72 },
+    },
+    { -- rank 3
+      { "Bellygrub", "Boar", 24, 24, 44, 15, 50 },
+      { "Agam'ar", "Boar", 24, 25, 491, nil, nil, "Elite" },
+      { "Raging Agam'ar", "Boar", 25, 25, 491, nil, nil, "Elite" },
+      { "Rotting Agam'ar", "Boar", 26, 26, 491, nil, nil, "Elite" },
+    },
+    { -- rank 4
+      { "Young Paletusk", "Boar", 36, 37, 16591, 71, 40 },
+      { "Mature Paletusk", "Boar", 38, 39, 16591, 72, 26 },
+    },
+    { -- rank 5
+      { "Ashmane Boar", "Boar", 48, 49, 4, 57, 29 },
+      { "Grunter", "Boar", 50, 50, 4, 58, 26, "Rare" },
+    },
+    { -- rank 6
+      { "Plagued Swine", "Boar", 60, 60, 139, 15, 32 },
+    },
+  },
+  screech = {
+    { -- rank 1
+      { "Taloned Swoop", "Carrion Bird", 8, 10, 215, 49, 35 },
+      { "Young Fleshripper", "Carrion Bird", 10, 11, 40, 55, 38 },
+      { "Lord Condar", "Carrion Bird", 15, 16, 38, 75, 68, "Rare" },
+      { "Greater Fleshripper", "Carrion Bird", 16, 17, 40, 60, 57 },
+    },
+    { -- rank 2
+      { "Salt Flats Vulture", "Carrion Bird", 32, 34, 400, 80, 79 },
+      { "Shrike Bat", "Bat", 37, 38, 1337, nil, nil, "Elite" },
+      { "Dread Ripper", "Carrion Bird", 39, 40, 405, 59, 79 },
+      { "Gharrik", "Carrion Bird", 40, 40, 3, 22, 68 },
+    },
+    { -- rank 3
+      { "Ironbeak Owl", "Bird of Prey", 48, 49, 361, 49, 82 },
+      { "Dark Screecher", "Bat", 50, 51, 1584 },
+      { "Carrion Vulture", "Carrion Bird", 50, 52, 28, 35, 61 },
+    },
+    { -- rank 4
+      { "Monstrous Plaguebat", "Bat", 56, 58, 139, 64, 46 },
+      { "Winterspring Screecher", "Bird of Prey", 57, 59, 618, 60, 19 },
+    },
+  },
+  dismember = {
+    { -- rank 1
+      { "Daggerfang", "Crocolisk", 15, 15, 38, 60, 43 },
+      { "Young Wetlands Crocolisk", "Crocolisk", 21, 22, 11, 12, 51 },
+      { "Wetlands Crocolisk", "Crocolisk", 23, 24, 11, 40, 32 },
+    },
+    { -- rank 2
+      { "Marsh Crocolisk", "Crocolisk", 26, 26, 16732 },
+      { "Elder Crocolisk", "Crocolisk", 27, 27, 16732, nil, nil, "Elite" },
+      { "River Crocolisk", "Crocolisk", 30, 31, 33, 34, 9 },
+      { "Saltwater Crocolisk", "Crocolisk", 35, 36, 33, 26, 22 },
+      { "Young Sawtooth Crocolisk", "Crocolisk", 35, 36, 8, 28, 49 },
+    },
+    { -- rank 3
+      { "Drywallow Vicejaw", "Crocolisk", 36, 37, 15, 49, 23 },
+      { "Hungry Crocolisk", "Crocolisk", 37, 38, 16591, 46, 71 },
+      { "Freshwater Crocolisk", "Crocolisk", 38, 39, 16591, 55, 47 },
+      { "Ghostmaw", "Crocolisk", 42, 42, 16591, 44, 67, "Elite" },
+    },
+    { -- rank 4
+    },
+    { -- rank 5
+    },
+  },
+  dustcloud = {
+    { -- rank 1
+      { "Foreststrider", "Tallstrider", 14, 16, 148, 48, 30 },
+      { "Strider Clutchmother", "Tallstrider", 20, 20, 148, 34, 87, "Rare" },
+    },
+    { -- rank 2
+      { "Sandstrider", "Tallstrider", 30, 31, 405, 40, 26 },
+    },
+    { -- rank 3
+      { "Roving Tallstrider", "Tallstrider", 37, 38, 16591, 66, 59 },
+      { "Crazed Sandstrider", "Tallstrider", 37, 39, 405, 32, 76 },
+    },
+    { -- rank 4
+      { "Moonstrider", "Tallstrider", 56, 57, 493, 36, 60 },
+    },
+    { -- rank 5
+      { "Giant Moonstrider", "Tallstrider", 60, 60, 493, 32, 32 },
+    },
+  },
+  furioushowl = {
+    { -- rank 1
+      { "Worg", "Wolf", 10, 11, 130, 65, 6 },
+      { "Coyote Packleader", "Wolf", 11, 12, 40, 42, 25 },
+      { "Coldrasp", "Wolf", 12, 12, 85, 16, 67, "Rare" },
+      { "Gorefang", "Wolf", 13, 13, 130, 47, 19, "Rare" },
+      { "Mist Howler", "Wolf", 22, 22, 331, 21, 31, "Rare" },
+    },
+    { -- rank 2
+      { "Black Ravager Mastiff", "Wolf", 25, 26, 10, 67, 32 },
+      { "Ghostpaw Alpha", "Wolf", 27, 28, 331, 70, 60 },
+      { "Elder Crag Coyote", "Wolf", 39, 40, 3, 35, 66 },
+      { "Silvermane Howler", "Wolf", 45, 46, 47, 46, 53 },
+    },
+    { -- rank 3
+      { "Longtooth Runner", "Wolf", 40, 41, 357, 78, 41 },
+      { "Snarler", "Wolf", 42, 42, 357, 78, 37, "Rare" },
+      { "Longtooth Howler", "Wolf", 43, 44, 357, 54, 49 },
+      { "Silvermane Wolf", "Wolf", 43, 44, 47, 32, 57 },
+      { "Felpaw Wolf", "Wolf", 47, 48, 361, 50, 87 },
+      { "Death Howl", "Wolf", 49, 49, 361, 49, 78, "Rare" },
+    },
+    { -- rank 4
+      { "Bloodaxe Worg", "Wolf", 56, 57, 1583 },
+      { "Ghostfang Alpha", "Wolf", 56, 57, 616, 25, 42 },
+      { "Old Rusthowl", "Wolf", 57, 58, 616, 53, 71, "Rare Elite" },
+    },
+  },
+  lightningbreath = {
+    { -- rank 1
+      { "Deviate Coiler Hatchling", "Wind Serpent", 11, 11, 17, 46, 36 },
+    },
+    { -- rank 2
+      { "Deviate Coiler", "Wind Serpent", 15, 16, 17, 45, 35 },
+      { "Deviate Stinglash", "Wind Serpent", 16, 17, 718 },
+      { "Thunderhawk Hatchling", "Wind Serpent", 18, 20, 17, 45, 53 },
+      { "Deviate Dreadfang", "Wind Serpent", 19, 19, 718, nil, nil, "Elite" },
+      { "Deviate Venomwing", "Wind Serpent", 19, 19, 718, nil, nil, "Elite" },
+      { "Thunderhawk Cloudscraper", "Wind Serpent", 20, 22, 17, 45, 62 },
+      { "Greater Thunderhawk", "Wind Serpent", 23, 24, 17, 44, 74 },
+    },
+    { -- rank 3
+      { "Washte Pawne", "Wind Serpent", 25, 25, 17, 43, 82 },
+      { "Cloud Serpent", "Wind Serpent", 25, 26, 400, 38, 30 },
+      { "Venomous Cloud Serpent", "Wind Serpent", 26, 28, 400, 22, 41 },
+      { "Elder Cloud Serpent", "Wind Serpent", 27, 29, 400, 55, 49 },
+    },
+    { -- rank 4
+      { "Noxious Reaver", "Wind Serpent", 37, 38, 15, 39, 41 },
+      { "Noxious Shredder", "Wind Serpent", 38, 39, 15, 41, 55 },
+      { "Vale Screecher", "Wind Serpent", 41, 43, 357, 57, 61 },
+      { "Rogue Vale Screecher", "Wind Serpent", 44, 46, 357, 53, 47 },
+    },
+    { -- rank 5
+      { "Hakkari Frostwing", "Wind Serpent", 48, 49, 1477, nil, nil, "Elite" },
+      { "Hakkari Sapper", "Wind Serpent", 48, 49, 1477, nil, nil, "Elite" },
+      { "Arash-ethis", "Wind Serpent", 49, 49, 357, 42, 25, "Rare" },
+      { "Spawn of Hakkar", "Wind Serpent", 49, 49, 1477, nil, nil, "Elite" },
+    },
+    { -- rank 6
+      { "Son of Hakkar", "Wind Serpent", 60, 60, 1977, nil, nil, "Elite" },
+      { "Vale Screamer", "Wind Serpent", 60, 60, 357, 53, 51 },
+      { "Soulflayer", "Wind Serpent", 61, 61, 1977, nil, nil, "Elite" },
+    },
+  },
+  mine = {
+    { -- rank 1
+      { "Nightscreech", "Bird of Prey", 10, 10, 141, 40, 55, "Rare" },
+      { "Child of Jai'vhanel", "Bird of Prey", 10, 12, 148, 44, 59 },
+      { "Jai'vhanel", "Bird of Prey", 12, 12, 148, 43, 58 },
+    },
+    { -- rank 2
+    },
+    { -- rank 3
+      { "Marsh Owl", "Bird of Prey", 34, 36, 36, 29, 40 },
+    },
+    { -- rank 4
+    },
+    { -- rank 5
+      { "Hyjal Owl", "Bird of Prey", 56, 57, 616, 31, 74 },
+    },
+  },
+  pinch = {
+    { -- rank 1
+      { "Sand Crawler", "Crab", 13, 14, 40, 46, 9 },
+      { "Reef Crawler", "Crab", 15, 17, 148, 45, 22 },
+      { "Raging Reef Crawler", "Crab", 20, 21, 148, 54, 18 },
+    },
+    { -- rank 2
+      { "Enraged Reef Crawler", "Crab", 30, 32, 405, 32, 28 },
+    },
+    { -- rank 3
+      { "Sand Crawler", "Crab", 36, 37, 16591, 70, 72 },
+    },
+    { -- rank 4
+      { "Shore Crawler", "Crab", 39, 40, 16591, 87, 33 },
+    },
+    { -- rank 5
+    },
+  },
+  prowl = {
+    { -- rank 1
+      { "Mountain Lion", "Cat", 32, 33, 36, 33, 87 },
+      { "Ridge Stalker", "Cat", 36, 37, 3, 39, 41 },
+      { "Shadowmaw Panther", "Cat", 37, 38, 33, 39, 38 },
+      { "Shadow Panther", "Cat", 39, 40, 8, 85, 25 },
+    },
+    { -- rank 2
+      { "Ridge Stalker Patriarch", "Cat", 40, 41, 3, 21, 69 },
+      { "Elder Shadowmaw Panther", "Cat", 42, 43, 33, 30, 57 },
+      { "Nightsaber Guardian", "Cat", 57, 59, 616, 71, 38 },
+    },
+    { -- rank 3
+      { "Jaguero Stalker", "Cat", 41, 41, 33, 37, 81 },
+      { "Ta'shkal", "Cat", 58, 58, 616, 26, 65 },
+      { "Frostsaber Stalker", "Cat", 59, 60, 618, 51, 13 },
+      { "Zulian Stalker", "Cat", 61, 61, 1977, nil, nil, "Elite" },
+    },
+  },
+  savagerend = {
+    { -- rank 1
+      { "Sunscale Screecher", "Raptor", 13, 15, 17, 54, 41 },
+    },
+    { -- rank 2
+      { "Highland Raptor", "Raptor", 23, 24, 11, 50, 29 },
+      { "Highland Lashtail", "Raptor", 24, 25, 11, 30, 21 },
+      { "Mottled Screecher", "Raptor", 24, 25, 11, 25, 49 },
+      { "Highland Scytheclaw", "Raptor", 25, 26, 11, 34, 19 },
+      { "Mottled Scytheclaw", "Raptor", 25, 26, 11, 33, 49 },
+      { "Mottled Razormaw", "Raptor", 26, 27, 11, 31, 49 },
+      { "Thicket Lurker", "Raptor", 27, 27, 16732, nil, nil, "Elite" },
+      { "Highland Razormaw", "Raptor", 27, 28, 11, 65, 30 },
+      { "Elder Razormaw", "Raptor", 29, 29, 11, 67, 29 },
+      { "Young Stranglethorn Raptor", "Raptor", 30, 31, 33, 24, 15 },
+      { "Stranglethorn Raptor", "Raptor", 33, 34, 33, 24, 15 },
+      { "Young Lashtail Raptor", "Raptor", 33, 34, 33, 30, 22 },
+    },
+    { -- rank 3
+      { "Bloodfen Screecher", "Raptor", 36, 37, 15, 46, 18 },
+      { "Highland Fleshstalker", "Raptor", 36, 37, 45, 50, 70 },
+      { "Bloodfen Scytheclaw", "Raptor", 37, 38, 15, 40, 40 },
+      { "Bloodfen Razormaw", "Raptor", 39, 40, 15, 31, 66 },
+      { "Bloodfen Lashtail", "Raptor", 40, 41, 15, 31, 66 },
+      { "Jungle Stalker", "Raptor", 40, 41, 33, 30, 44 },
+    },
+    { -- rank 4
+    },
+    { -- rank 5
+      { "Venomhide Ravasaur", "Raptor", 50, 51, 490, 68, 53 },
+    },
+  },
+  scorpidpoison = {
+    { -- rank 1
+      { "Venomtail Scorpid", "Scorpid", 9, 10, 14, 40, 22 },
+      { "Corrupted Scorpid", "Scorpid", 10, 11, 14, 36, 27 },
+      { "Death Flayer", "Scorpid", 11, 11, 14, 35, 50, "Rare" },
+      { "Silithid Creeper", "Scorpid", 20, 21, 17, 44, 71 },
+      { "Silithid Swarmer", "Scorpid", 21, 22, 17, 44, 69 },
+    },
+    { -- rank 2
+      { "Scorpashi Snapper", "Scorpid", 30, 31, 405, 66, 29 },
+      { "Scorpid Reaver", "Scorpid", 31, 32, 400, 75, 63 },
+      { "Scorpid Terror", "Scorpid", 33, 34, 400, 86, 74 },
+      { "Scorpashi Lasher", "Scorpid", 34, 35, 405, 59, 52 },
+      { "Vile Sting", "Scorpid", 35, 35, 400, 74, 67, "Rare Elite" },
+      { "Cleft Scorpid", "Scorpid", 36, 36, 1337 },
+      { "Scorpashi Venomlash", "Scorpid", 38, 39, 405, 29, 75 },
+    },
+    { -- rank 3
+      { "Deadly Cleft Scorpid", "Scorpid", 37, 38, 1337 },
+      { "Scorpid Hunter", "Scorpid", 40, 41, 440, 54, 31 },
+      { "Scorpid Tail Lasher", "Scorpid", 43, 44, 440, 48, 38 },
+      { "Scorpid Duneburrower", "Scorpid", 46, 47, 440, 61, 54 },
+      { "Scorpid Dunestalker", "Scorpid", 46, 47, 440, 61, 58 },
+      { "Scorpok Stinger", "Scorpid", 46, 47, 4, 49, 23 },
+      { "Deep Stinger", "Scorpid", 50, 51, 1584 },
+      { "Venomtip Scorpid", "Scorpid", 52, 53, 46, 86, 55 },
+      { "Deathlash Scorpid", "Scorpid", 54, 55, 46, 62, 62 },
+      { "Stonelash Scorpid", "Scorpid", 54, 55, 1377, 59, 27 },
+    },
+    { -- rank 4
+      { "Krellack", "Scorpid", 56, 56, 1377, 61, 41, "Rare" },
+      { "Stonelash Pincer", "Scorpid", 56, 56, 1377, 47, 60 },
+      { "Firetail Scorpid", "Scorpid", 56, 57, 46, 27, 58 },
+      { "Stonelash Flayer", "Scorpid", 57, 58, 1377, 39, 75 },
+    },
+  },
+  shellshield = {
+    { -- rank 1
+      { "Kresh", "Turtle", 20, 20, 718, nil, nil, "Elite" },
+      { "Aku'mai Fisher", "Turtle", 22, 23, 719, nil, nil, "Elite" },
+      { "Aku'mai Snapjaw", "Turtle", 23, 23, 719, nil, nil, "Elite" },
+      { "Ghamoo-ra", "Turtle", 23, 23, 719, nil, nil, "Elite" },
+      { "Snapjaw", "Turtle", 30, 31, 267, 68, 19 },
+      { "Cranky Benj", "Turtle", 32, 32, 36, 31, 37, "Rare" },
+      { "Krek the Noxious", "Turtle", 42, 42, 16591, 58, 34, "Elite" },
+      { "Ironback", "Turtle", 51, 51, 47, 76, 66, "Rare" },
+    },
+  },
+  sonicblast = {
+    { -- rank 1
+      { "Ressan the Needler", "Bat", 11, 12, 85, 52, 63, "Rare" },
+      { "Foothills Duskbat", "Bat", 12, 13, 130, 39, 19 },
+      { "Blood Seeker", "Bat", 23, 24, 209, nil, nil, "Elite" },
+    },
+    { -- rank 2
+      { "Bloodwing Bat", "Bat", 24, 26, 267, 14, 51 },
+    },
+    { -- rank 3
+      { "Roosting Duskbat", "Bat", 37, 38, 16591, 60, 84 },
+    },
+    { -- rank 4
+      { "Blind Screecher", "Bat", 41, 42, 16651, 51, 58 },
+    },
+    { -- rank 5
+    },
+  },
+  tendonrip = {
+    { -- rank 1
+      { "Kolkar Packhound", "Hyena", 13, 13, 17, 50, 46 },
+      { "Hecklefang Hyena", "Hyena", 15, 16, 17, 54, 40 },
+      { "Hecklefang Snarler", "Hyena", 18, 19, 17, 49, 52 },
+      { "Hecklefang Stalker", "Hyena", 22, 23, 17, 44, 79 },
+    },
+    { -- rank 2
+      { "Galak Packhound", "Hyena", 24, 24, 400, 20, 33 },
+      { "Pesterhide Hyena", "Hyena", 26, 27, 400, 28, 44 },
+      { "Pesterhide Snarler", "Hyena", 28, 29, 400, 64, 54 },
+      { "Steelsnap", "Hyena", 30, 30, 400, 16, 23 },
+      { "Giggler", "Hyena", 34, 34, 405, 66, 23, "Rare" },
+    },
+    { -- rank 3
+      { "Rabid Bonepaw", "Hyena", 36, 38, 405, 59, 50 },
+    },
+    { -- rank 4
+    },
+    { -- rank 5
+      { "Snickerfang Matriarch", "Hyena", 60, 60, 4, 57, 36 },
+    },
+  },
+  thunderstomp = {
+    { -- rank 1
+      { "Mistvale Gorilla", "Gorilla", 32, 33, 33, 37, 17 },
+      { "Jungle Thunderer", "Gorilla", 37, 38, 33, 42, 33 },
+    },
+    { -- rank 2
+      { "Elder Mistvale Gorilla", "Gorilla", 40, 41, 33, 31, 65 },
+      { "Groddoc Thunderer", "Gorilla", 49, 50, 357, 44, 25 },
+    },
+    { -- rank 3
+      { "Un'Goro Thunderer", "Gorilla", 52, 53, 490, 63, 18 },
+      { "U'cha", "Gorilla", 55, 55, 490, 69, 13 },
+    },
+    { -- rank 4
+    },
+  },
+  trickstersdance = {
+    { -- rank 1
+      { "Gray Fox", "Fox", 22, 23, 10, 12, 35 },
+      { "Rustleaf Fox", "Fox", 56, 57, 616, 41, 33 },
+    },
+  },
+  web = {
+    { -- rank 1
+      { "Moss Stalker", "Spider", 12, 13, 130, 34, 17 },
+      { "Sri'Skulk", "Spider", 13, 13, 85, 89, 47, "Rare" },
+      { "Cliff Lurker", "Spider", 13, 14, 38, 51, 73 },
+      { "Mist Creeper", "Spider", 13, 14, 130, 34, 9 },
+      { "Deepmoss Hatchling", "Spider", 14, 14, 406, 52, 74 },
+      { "Deep Widow", "Spider", 15, 16, 16611, nil, nil, "Elite" },
+      { "Spider", "Spider", 15, 16, 16611, nil, nil, "Elite" },
+      { "Deepmoss Venomspitter", "Spider", 17, 18, 406, 59, 62 },
+      { "Pygmy Venom Web Spider", "Spider", 18, 19, 10, 10, 51 },
+      { "Venom Web Spider", "Spider", 19, 20, 10, 64, 18 },
+      { "Wildthorn Stalker", "Spider", 20, 21, 331, 33, 53 },
+      { "Cave Stalker", "Spider", 21, 22, 11, 46, 63 },
+      { "Leech Stalker", "Spider", 21, 22, 11, 51, 63 },
+      { "Deepmoss Matriarch", "Spider", 22, 22, 406, 52, 74 },
+    },
+    { -- rank 2
+      { "Black Widow Hatchling", "Spider", 24, 25, 10, 31, 53 },
+      { "Wildthorn Venomspitter", "Spider", 24, 25, 331, 60, 72 },
+      { "Carrion Recluse", "Spider", 25, 26, 10, 18, 40 },
+      { "Highland Lurker", "Spider", 28, 29, 11, 48, 59, "Elite" },
+    },
+    { -- rank 3
+      { "Darkmist Recluse", "Spider", 36, 37, 15, 33, 21 },
+      { "Sorrow Spinner", "Spider", 36, 37, 8, 32, 49 },
+      { "Darkfang Venomspitter", "Spider", 37, 38, 15, 41, 44 },
+      { "Darkmist Lurker", "Spider", 37, 38, 15, 30, 21 },
+      { "Venomweb Spitter", "Spider", 37, 38, 16591, 37, 62 },
+      { "Darkmist Silkspinner", "Spider", 38, 39, 15, 30, 21 },
+      { "Giant Darkfang Spider", "Spider", 40, 41, 15, 53, 50 },
+    },
+    { -- rank 4
+      { "Searing Lava Spider", "Spider", 47, 49, 51, 29, 44 },
+      { "Venom Mist Lurker", "Spider", 50, 51, 28, 35, 61 },
+      { "Carrion Lurker", "Spider", 52, 53, 28, 48, 41 },
+      { "Sand Skitterer", "Spider", 55, 56, 1377, 58, 27 },
+    },
+    { -- rank 5
+    },
+  },
 }

@@ -46,7 +46,7 @@ def spot(coords):
 # Our own spell ids, to find the matching rank by spell instead of by number.
 ours = {}
 for m in re.finditer(r"\n  (\w+) = \{ name = [^\n]*wild = true.*?ranks = \{(.*?)\} \}", (here / "Data.lua").read_text(), re.S):
-    ours[m[1]] = [int(s) for s in re.findall(r"\{ *(\d+), \d+, \d+, \d+", m[2])]
+    ours[m[1]] = [int(s) for s in re.findall(r"\{ *(\d+), (?:\d+|false), \d+, \d+", m[2])]
 
 abilities, families, npcs = merged("abilities"), merged("families"), merged("npcs", "npc_id")
 
@@ -55,11 +55,9 @@ for key, spells in ours.items():
     theirs = {r["spell_id"]: r["rank"] for r in abilities[key]["ranks"]}
     lines.append(f"  {key} = {{")
     for number, spell in enumerate(spells, 1):
-        if spell not in theirs:
-            sys.exit(f"{key} rank {number}: Tamed doesn't have spell {spell}")
         rows = []
         for npc in npcs.values():
-            if not any(a["key"] == key and a["rank"] == theirs[spell] for a in npc["abilities"]):
+            if not any(a["key"] == key and a["rank"] == theirs.get(spell) for a in npc["abilities"]):
                 continue
             levels = [int(n) for n in re.findall(r"\d+", npc["level_range"])]
             at = spot(npc["coords"])

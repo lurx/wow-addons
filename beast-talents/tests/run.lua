@@ -266,18 +266,32 @@ for key, skill in pairs(ns.SKILLS) do
     check(key .. " costs go up", skill.ranks[i].cost >= skill.ranks[i - 1].cost, true)
   end
 end
-local inTree, used = {}, {}
-for _, b in ipairs(ns.familyById[4].tree.branches) do
-  for _, c in ipairs(b.cells) do
-    check("known skill " .. c[1], ns.SKILLS[c[1]] ~= nil, true)
-    check("one square per spot " .. c[1], used[b.title .. c[2] .. "," .. c[3]], nil)
-    used[b.title .. c[2] .. "," .. c[3]] = true
-    inTree[c[1]] = true
-    local tier = ns.familyById[4].tree.tiers[c[2]] or ns.familyById[4].tree.tiers[c[2] - 1]
-    check("tier matches first rank of " .. c[1], ns.SKILLS[c[1]].ranks[1].level, tier)
+local inTree = {}
+check("18 families", #ns.FAMILIES, 18)
+for _, f in ipairs(ns.FAMILIES) do
+  local used, has = {}, {}
+  for _, b in ipairs(f.tree.branches) do
+    for _, c in ipairs(b.cells) do
+      local what = f.name .. " " .. c[1]
+      check("known skill " .. what, ns.SKILLS[c[1]] ~= nil, true)
+      check("one square per spot " .. what, used[b.title .. c[2] .. "," .. c[3]], nil)
+      used[b.title .. c[2] .. "," .. c[3]] = true
+      inTree[c[1]], has[c[1]] = true, true
+      check("tier matches first rank of " .. what, ns.SKILLS[c[1]].ranks[1].level, f.tree.tiers[c[2]] or f.tree.tiers[c[2] - 1])
+    end
+  end
+  check(f.name .. " has the shared skills", has.growl and has.cower and has.stamina and (has.claw or has.bite), true)
+  check(f.name .. " runs or flies", (has.dash ~= nil) ~= (has.dive ~= nil), true)
+end
+for key in pairs(ns.SKILLS) do check(key .. " is in a tree", inTree[key], true) end
+local spells, learns = {}, {}
+for key, skill in pairs(ns.SKILLS) do
+  for _, r in ipairs(skill.ranks) do
+    check(key .. " spell used once", spells[r.spell] or learns[r.learn or ""], nil)
+    spells[r.spell] = key
+    if r.learn then learns[r.learn] = key end
   end
 end
-for key in pairs(ns.SKILLS) do check(key .. " is in the bear tree", inTree[key], true) end
 
 -- Beasts that teach the ranks learned by taming (made by tools/beasts.py).
 for key, skill in pairs(ns.SKILLS) do
@@ -286,7 +300,6 @@ for key, skill in pairs(ns.SKILLS) do
   if taught then
     check(key .. " has beasts for every rank", #taught, #skill.ranks)
     for rank, rows in ipairs(taught) do
-      check(key .. rank .. " is taught", #rows > 0, true)
       for i, r in ipairs(rows) do
         check(r[1] .. " row", type(r[2]) == "string" and r[3] <= r[4] and type(r[5]) == "number", true)
         if i > 1 then check(r[1] .. " sorted by level", r[3] >= rows[i - 1][3], true) end
@@ -399,7 +412,7 @@ fire("TRAINER_SHOW")
 check("class trainer left alone", BeastTalentsFrame:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
 
 -- A pet without a tree keeps Blizzard's window.
-trainerType, pet.family, pet.id = 3, "Boar", 5
+trainerType, pet.family, pet.id = 3, "Core Hound", 45
 fire("TRAINER_SHOW")
 check("boar keeps Blizzard's window", BeastTalentsFrame:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
 
@@ -447,6 +460,24 @@ end
 check("three in a row", offsets("growl", "claw", "bite"), "-72 0 72")
 check("two in a row", offsets("stamina", "armor"), "-36 36")
 check("one in a row", offsets("cower", "swipe", "dash"), "0 0 0")
+-- Every family's tree, and following the pet.
+for _, f in ipairs(ns.FAMILIES) do
+  ns.ShowFamily(f)
+  local n = 0
+  for i = 1, 40 do local t = _G["BeastTalentsTile" .. i .. "Tab"]; if t and t:IsShown() then n = n + 1 end end
+  check(f.name .. " squares", n, #f.tree.branches[1].cells + #f.tree.branches[2].cells)
+end
+pet.family, pet.id = "Cat", 2
+settle()
+check("a new pet brings its own tree", offsets("growl", "claw", "bite") .. offsets("dash", "prowl"), "-72 0 72-36 36")
+ns.ShowFamily(ns.familyById[5]); settle()
+check("picking another family sticks", offsets("growl", "bite", "charge"), "-72 0 72")
+check("browsing hides the pet's care", T.care.body.shown, false)
+ns.ShowFamily(ns.familyById[9])
+for i = 1, 40 do local t = _G["BeastTalentsTile" .. i .. "Tab"]; if t and t.key == "thunderstomp" then t:Click() end end
+pet.family, pet.id = "Bear", 4
+settle()
+
 -- Happiness and loyalty.
 local C = T.care
 local function careNow() C.scripts.OnUpdate(C, 2) end

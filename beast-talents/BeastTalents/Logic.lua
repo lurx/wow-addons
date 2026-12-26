@@ -27,7 +27,7 @@ function ns.RankCost(skill, rank, ctx)
     local have = ctx.petRank(skill.key)
     if have > 0 and skill.ranks[have] then paid = skill.ranks[have].cost end
   end
-  return math.max(skill.ranks[rank].cost - paid, 0), skill.costUnsure or false
+  return math.max(skill.ranks[rank].cost - paid, 0), skill.ranks[rank].unsure or false
 end
 
 function ns.RankLevel(skill, rank, ctx)

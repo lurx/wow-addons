@@ -191,7 +191,8 @@ function ns.ReadContext(family)
   end
   function ctx.learned(key, rank)
     if seen[key] and seen[key][rank] then return true end
-    return Read(IsPlayerSpell, ns.SKILLS[key].ranks[rank].learn) == true
+    local spell = ns.SKILLS[key].ranks[rank].learn
+    return spell and Read(IsPlayerSpell, spell) == true or false
   end
   return ctx
 end

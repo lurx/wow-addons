@@ -4,11 +4,11 @@ Turns the Beast Training window in WoW Forever into a talent tree for your pet. 
 
 Created by Lurx.
 
-> **In development.** This is a dev build with one family, bears. The tree opens in the game, but training a rank from it hasn't been confirmed yet.
+> **In development.** This is a dev build. The tree opens in the game, but training a rank from it hasn't been confirmed yet.
 
 ## How it works
 
-- Cast **Beast Training** with a bear out and the tree opens in place of Blizzard's window.
+- Cast **Beast Training** with your pet out and the tree opens in place of Blizzard's window.
 - Squares work like talents. The number is your pet's rank.
   - **Green frame:** a higher rank can be trained now.
   - **Gold frame:** your pet has ranks in it.
@@ -20,7 +20,7 @@ Created by Lurx.
 
 ## Where to learn a rank
 
-Claw, Bite, Cower, Swipe and Dash are learned by taming a beast that has them. For a rank you haven't learned, the addon lists the beasts that teach it, with their level, family, zone and the spot where most of them are.
+Every skill except Growl and the passives is learned by taming a beast that has them. For a rank you haven't learned, the addon lists the beasts that teach it, with their level, family, zone and the spot where most of them are.
 
 - In the Pet tab, pick the rank. The list is on the right, use the mouse wheel for more.
 - In the Beast Training window, hover the rank's number for a table of them.
@@ -48,7 +48,8 @@ Hunters also get a **Pet** tab in the Talents window, next to Primary and Second
 - The game doesn't let addons train pets. The addon passes your own clicks on to Blizzard's window, which stays open underneath.
 - Blizzard's list can only select a rank that is scrolled into view. When yours isn't, the list comes out on the left: scroll to the rank, then click its square again.
 - Ranks hidden by the Filter in Blizzard's list can't be trained from the tree.
-- Other families are in the dropdown but can't be picked yet. Pets from those families keep Blizzard's window.
+- Pick any of the 18 families in the dropdown to look at its tree. When you call a pet, its own tree comes up.
+- A cost marked "about" or "probably" isn't confirmed. Beast Training shows the real one.
 - The tree closes in combat and comes back afterwards.
 - On Retail the addon does nothing, because Beast Training doesn't exist there.
 

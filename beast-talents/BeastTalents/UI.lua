@@ -13,6 +13,7 @@ local ADDON, ns = ...
 -- Sizes that differ between the windows and the tab: SetSizes.
 local WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT
 local BRANCH_HEAD, TILE, CHIP = 76, 40, 24
+local ROWS = 6                     -- rows of the tallest trees
 local TAB_DROP = 2                 -- the tab has a little room to spare below: centers the rows in it
 local CARE_H = 24                  -- the pet's happiness and loyalty, under the training points
 local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
@@ -35,6 +36,7 @@ local P                            -- its frame; nil until first opened
 local inTab                        -- W is the one for the Pet tab
 local eui                          -- EllesmereUI's skin functions when W wears its look
 local tiles, tierLabels, cards, chips
+local petFamily                    -- family of the last pet seen out
 local family, pick                 -- shown family; pick = { key, rank, byPlayer, auto }
 local ctx
 local mode                         -- "trainer", "browse", "tab" or nil (closed)
@@ -155,6 +157,11 @@ end
 ---------------------------------------------------------------------------
 -- Building
 ---------------------------------------------------------------------------
+local function CostText(cost, unsure, unit)
+  if cost == 0 then return unsure and "Probably free" or "Free" end
+  return (unsure and "About " or "") .. cost .. " " .. (cost == 1 and unit:gsub("s$", "") or unit)
+end
+
 -- The beasts to tame for a rank the hunter hasn't learned, if that's how it's learned.
 local function BeastsFor(skill, rank, state)
   local list = state == "unlearned" and ns.Beasts(skill, rank)
@@ -257,7 +264,7 @@ local function TileTooltip(self)
   GameTooltip:AddLine("Rank " .. rank .. " of " .. #skill.ranks, 1, 0.82, 0)
   GameTooltip:AddLine("Pet level " .. ns.RankLevel(skill, rank, ctx), 1, 1, 1)
   if state ~= "has" then
-    GameTooltip:AddLine((unsure and "About " or "") .. cost .. " training points", 1, 1, 1)
+    GameTooltip:AddLine(CostText(cost, unsure, "training points"), 1, 1, 1)
   end
   local text, good = ns.Explain(skill, rank, state, ctx)
   if good then GameTooltip:AddLine(text, 0.3, 1, 0.3, true)
@@ -593,10 +600,7 @@ local function BuildDropdown()
   dd:SetupMenu(function(_, root)
     if root.SetScrollMode then root:SetScrollMode(420) end
     for _, f in ipairs(ns.FAMILIES) do
-      local item = root:CreateRadio(f.tree and f.name or (f.name .. " (coming later)"),
-        function() return family == f end,
-        function() ns.ShowFamily(f) end)
-      if not f.tree then item:SetEnabled(false) end
+      root:CreateRadio(f.name, function() return family == f end, function() ns.ShowFamily(f) end)
     end
   end)
   if eui then eui.Dropdown(dd) end
@@ -854,12 +858,13 @@ end
 local function Layout()
   local tree = family.tree
   local rows, count = #tree.tiers, #tree.branches
+  local tierH = TIER_H * ROWS / rows -- fewer rows are spread out: every tree is as tall
   local columns = count + (inTab and 1 or 0)
   local n, x = 0, EDGE
   local gap = eui and 6 or 0
   local plainW = (WIDTH - 2 * EDGE - GUTTER - (columns - 1) * gap) / columns
   local rowsTop = -BRANCH_HEAD - (inTab and TAB_DROP or 0)
-  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + rows * TIER_H + 8
+  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + ROWS * TIER_H + 8
   for i, branch in ipairs(tree.branches) do
     local card = cards[i] or CreateCard()
     cards[i] = card
@@ -900,7 +905,7 @@ local function Layout()
       if inTab then column, across = placed[row], inRow[row] end
       local left = gutter + (plainW - across * CELL) / 2
       tile:SetPoint("TOPLEFT", card, "TOPLEFT",
-        left + (column - 1) * CELL + (CELL - TILE) / 2, rowsTop - (cell[2] - 1) * TIER_H - (TIER_H - TILE) / 2)
+        left + (column - 1) * CELL + (CELL - TILE) / 2, rowsTop - (cell[2] - 1) * tierH - (tierH - TILE) / 2)
       tile:Show()
     end
     x = x + cardW + gap
@@ -925,7 +930,7 @@ local function Layout()
     local fs = tierLabels[i] or Text(cards[1], nil, "CENTER")
     tierLabels[i] = fs
     fs:ClearAllPoints()
-    fs:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 44 or GUTTER / 2 + 6, rowsTop - (i - 0.5) * TIER_H)
+    fs:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 44 or GUTTER / 2 + 6, rowsTop - (i - 0.5) * tierH)
     fs:SetText(level and ("Level\n" .. level) or "")
     fs:Show()
   end
@@ -1000,7 +1005,7 @@ local function RefreshDetails()
   local cost, unsure = ns.RankCost(skill, rank, ctx)
   local rankText = "Rank " .. rank .. " of " .. #skill.ranks
   local info = "Pet level " .. ns.RankLevel(skill, rank, ctx)
-    .. (state == "has" and "" or ("  ·  " .. (unsure and "about " or "") .. cost .. " points"))
+    .. (state == "has" and "" or ("  ·  " .. CostText(cost, unsure, "points"):lower()))
   if inTab then
     d.icon:SetTexture(skill.icon)
     d.points:SetText(ctx.mine and ctx.petRank(skill.key) or 0)
@@ -1022,6 +1027,9 @@ local function RefreshDetails()
     if beasts then PaintBeasts(d.beasts) end
   elseif beasts then
     text = "You haven't learned this rank. Hover its number to see which beasts teach it."
+  end
+  if state == "unlearned" and skill.wild and not beasts then
+    text = "You haven't learned this rank. The beast list has none that teaches it."
   end
   local ready = false
   if training and state == "ok" then
@@ -1060,6 +1068,12 @@ end
 
 function ns.Refresh()
   if not (P and P:IsShown()) or InCombatLockdown() then return end
+  -- A pet of another family came out: show its tree.
+  local f = ns.PetFamily()
+  if f and f ~= petFamily then
+    petFamily = f
+    if f ~= family then ns.ShowFamily(f) return end
+  end
   ctx = ns.ReadContext(family)
   DefaultPick()
   RefreshTiles()
@@ -1083,12 +1097,20 @@ function ns.Refresh()
   P.list:SetText(beside and "Hide Blizzard's list" or "Show Blizzard's list")
 end
 
-function ns.ShowFamily(f)
-  if InCombatLockdown() or not f.tree then return end
-  if family ~= f then pick = nil end
+local function UseFamily(f)
   family = f
+  local icon = f.icon or ICON
+  if P.portraitIcon then
+    if not (SetPortraitToTexture and pcall(SetPortraitToTexture, P.portraitIcon, icon)) then P.portraitIcon:SetTexture(icon) end
+  end
   Layout()
   if P.dropdown then P.dropdown:GenerateMenu() end
+end
+
+function ns.ShowFamily(f)
+  if InCombatLockdown() then return end
+  if family ~= f then pick = nil end
+  UseFamily(f)
   ns.Refresh()
 end
 
@@ -1144,20 +1166,15 @@ end
 local function Open(newMode, f)
   UseLook(newMode)
   mode, pick, P.x, P.y = newMode, nil, nil, nil
-  local icon = f.icon or ICON
-  if P.portraitIcon then
-    if not (SetPortraitToTexture and pcall(SetPortraitToTexture, P.portraitIcon, icon)) then P.portraitIcon:SetTexture(icon) end
-  end
-  family = f
-  Layout()
-  if P.dropdown then P.dropdown:GenerateMenu() end
+  petFamily = ns.PetFamily() or petFamily
+  UseFamily(f)
   P:Show()
   ns.PaintTabs(mode == "tab")
 end
 
 function ns.OpenTrainer()
   local f = ns.PetFamily()
-  if mode == "trainer" or not (f and f.tree) or not ns.db.auto or not ns.IsPetTrainerOpen() then return end
+  if mode == "trainer" or not f or not ns.db.auto or not ns.IsPetTrainerOpen() then return end
   if InCombatLockdown() then
     reopen = "trainer"
     Say("Beast Talents: Available after combat")
@@ -1176,7 +1193,7 @@ function ns.OpenTab()
   if not ns.CanOpenTab() then return end
   local f = ns.PetFamily()
   if mode == "trainer" then ns.OnWindowHidden() end -- uncover Blizzard's trainer
-  Open("tab", f and f.tree and f or ns.familyById[4])
+  Open("tab", f or ns.familyById[4])
   ns.PlaceTab()
   ns.Refresh()
 end
@@ -1188,7 +1205,7 @@ function ns.OpenBrowser()
   end
   if ns.IsPetTrainerOpen() then ns.OpenTrainer() return end
   local f = ns.PetFamily()
-  Open("browse", f and f.tree and f or ns.familyById[4])
+  Open("browse", f or ns.familyById[4])
   P:ClearAllPoints()
   P:SetPoint("CENTER")
   ns.Refresh()
@@ -1244,7 +1261,7 @@ function ns.Tick()
   if mode ~= "trainer" or InCombatLockdown() then return end
   if not ns.IsPetTrainerOpen() then ns.CloseTree() return end
   local f = ns.PetFamily()
-  if not (f and f.tree) then ns.CloseTree() return end -- pet dismissed, or swapped for one without a tree
+  if not f then ns.CloseTree() return end -- pet dismissed, or swapped for a family we don't know
   Place()
   ns.Refresh()
 end
