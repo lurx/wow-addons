@@ -47,6 +47,7 @@ function ns.Beasts(skill, rank)
       if zone then
         list[#list + 1] = { name = r[1], family = r[2], low = r[3], kind = r[8],
           levels = r[3] == r[4] and tostring(r[3]) or r[3] .. "-" .. r[4],
+          zone = zone, spot = r[6] and r[6] .. ", " .. r[7] or nil,
           place = zone .. (r[6] and " " .. r[6] .. ", " .. r[7] or "") }
       end
     end

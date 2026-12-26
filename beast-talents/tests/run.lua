@@ -457,10 +457,34 @@ check("few beasts", list.range.text .. #ns.Beasts(S.swipe, 1), "4")
 check("empty rows are blank", list.rows[5].name.text .. list.rows[5].levels.text .. list.rows[5].place.text, "")
 tabTile("fire"):Click()
 check("trainer skills show no list", list.shown, false)
-local lines = 0
-GameTooltip.AddDoubleLine = function() lines = lines + 1 end
-tabTile("dash").scripts.OnEnter(tabTile("dash"))
-check("tooltip lists them all", lines, 14)
+-- Hovering: a table inside the game's tooltip, one line per beast.
+local tip, lines, owner, minWidth = GameTooltip, {}, nil, 0
+function tip:SetOwner(o) owner, lines = o, {}; self:Show() end
+function tip:IsOwned(o) return owner == o end
+function tip:AddLine(t) lines[#lines + 1] = new("FontString", nil, nil); lines[#lines].text = t end
+function tip:NumLines() return #lines end
+function tip:GetLeftLine(i) return lines[i] end
+function tip:SetMinimumWidth(w) minWidth = w end
+local dash = tabTile("dash")
+dash.scripts.OnEnter(dash)
+local grid = tip.kids[#tip.kids]
+local cells = grid.cells
+local function shownRows(c) local n = 0; for _, cell in pairs(cells[c]) do if cell.shown then n = n + 1 end end return n end
+check("a row per beast and a header", shownRows(1) .. " " .. shownRows(5), "15 15")
+check("header", cells[1][0].text .. cells[2][0].text .. cells[3][0].text .. cells[4][0].text .. cells[5][0].text, "BeastLevelFamilyZoneAround")
+check("cells sit on their own line", cells[1][14].point[2] == lines[grid.lines] and cells[4][14].point[2] == lines[grid.lines], true)
+check("one column, one place", cells[3][0].point[4] == cells[3][7].point[4] and cells[3][7].point[4] == cells[3][14].point[4], true)
+check("tooltip is wide enough", minWidth, 5 * 80 + 4 * 14)
+lines = { lines[1] }; grid.scripts.OnUpdate(grid)
+check("comes back when the game rebuilds the tooltip", #lines > 15 and grid.shown, true)
+local swipe = tabTile("swipe")
+swipe.scripts.OnEnter(swipe)
+check("shorter list hides old rows", shownRows(1), 5)
+tabTile("fire").scripts.OnEnter(tabTile("fire"))
+check("no table for trainer skills", grid.shown or minWidth ~= 0, false)
+dash.scripts.OnEnter(dash)
+tip:SetOwner(UIParent); grid.scripts.OnUpdate(grid)
+check("gone when something else uses the tooltip", grid.shown or minWidth ~= 0, false)
 talents.ClassBackground.left = 350; T.scripts.OnUpdate(T)
 check("follows the window", T.point[4], 350)
 PlayerSpellsFrame.strata, PlayerSpellsFrame.level = "DIALOG", 40; T.scripts.OnUpdate(T)

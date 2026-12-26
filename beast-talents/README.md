@@ -22,7 +22,7 @@ Created by Lurx.
 Claw, Bite, Cower, Swipe and Dash are learned by taming a beast that has them. For a rank you haven't learned, the addon lists the beasts that teach it, with their level, family, zone and the spot where most of them are.
 
 - In the Pet tab, pick the rank. The list is on the right, use the mouse wheel for more.
-- In the Beast Training window, hover the rank's number.
+- In the Beast Training window, hover the rank's number for a table of them.
 - A red level means the beast is still too high for you to tame.
 - Beast names are in English.
 

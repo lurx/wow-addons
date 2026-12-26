@@ -1,7 +1,7 @@
 ## Interface: 120107, 120105, 120100, 120007, 120005, 120001, 120000, 16001
 ## Title: Beast Talents
 ## Notes: Turns Forever's Beast Training window into a talent tree for your pet. /beast to browse.
-## Version: 0.4.0-dev
+## Version: 0.4.1-dev
 ## Author: Lurx
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: BeastTalentsDB

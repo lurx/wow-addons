@@ -164,11 +164,87 @@ local function LevelColor(beast)
   return 1, 0.35, 0.3
 end
 
+-- The beasts as a table inside the game's tooltip. A tooltip only knows a left and a
+-- right text per line, so it gets one empty line per row, and our own texts sit on
+-- those lines in columns as wide as their longest entry.
+local COLUMNS = {
+  { title = "Beast", text = function(b) return b.name end, color = function() return 1, 0.82, 0 end },
+  { title = "Level", text = function(b) return b.levels end, color = LevelColor, right = true },
+  { title = "Family", text = function(b) return b.family .. (b.kind and " (" .. b.kind .. ")" or "") end },
+  { title = "Zone", text = function(b) return b.zone end },
+  { title = "Around", text = function(b) return b.spot or "" end, right = true },
+}
+local COLUMN_GAP = 14
+local beastTable
+
+local function CreateBeastTable()
+  local t = CreateFrame("Frame", nil, GameTooltip)
+  t:SetSize(1, 1)
+  t:SetPoint("TOPLEFT")
+  t.cells = {}
+  for c = 1, #COLUMNS do t.cells[c] = {} end
+  -- The game's tooltip is shared: leave nothing behind for the next one to use it.
+  t:SetScript("OnHide", function(self)
+    self:Hide()
+    self.owner = nil
+    GameTooltip:SetMinimumWidth(0)
+  end)
+  t:SetScript("OnUpdate", function(self)
+    if not GameTooltip:IsOwned(self.owner) then
+      self:Hide()
+    elseif GameTooltip:NumLines() < self.lines then
+      -- The game rebuilt the tooltip when the spell's text arrived, without our lines.
+      self.redraw(self.owner)
+    end
+  end)
+  return t
+end
+
+local function AddBeastTable(owner, beasts, redraw)
+  local t = beastTable or CreateBeastTable()
+  beastTable = t
+  local first = GameTooltip:NumLines() + 1
+  for _ = 0, #beasts do GameTooltip:AddLine(" ") end
+  local x = 0
+  for c, column in ipairs(COLUMNS) do
+    local cells, width = t.cells[c], 0
+    for i = 0, #beasts do
+      local line = GameTooltip:GetLeftLine(first + i)
+      local cell = cells[i] or t:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+      cells[i] = cell
+      local font, size, flags = line:GetFont() -- a skin may have changed it
+      if font then cell:SetFont(font, size, flags) end
+      if i == 0 then
+        cell:SetText(column.title)
+        cell:SetTextColor(0.6, 0.6, 0.6)
+      else
+        cell:SetText(column.text(beasts[i]))
+        if column.color then cell:SetTextColor(column.color(beasts[i])) else cell:SetTextColor(0.8, 0.8, 0.8) end
+      end
+      width = math.max(width, math.ceil(cell:GetStringWidth()))
+    end
+    for i, cell in pairs(cells) do
+      cell:SetShown(i <= #beasts)
+      if i <= #beasts then
+        local line = GameTooltip:GetLeftLine(first + i)
+        cell:ClearAllPoints()
+        if column.right then cell:SetPoint("RIGHT", line, "LEFT", x + width, 0)
+        else cell:SetPoint("LEFT", line, "LEFT", x, 0) end
+      end
+    end
+    x = x + width + COLUMN_GAP
+  end
+  GameTooltip:SetMinimumWidth(x - COLUMN_GAP)
+  t.owner, t.redraw, t.lines = owner, redraw, first + #beasts
+  t:Show()
+end
+
 local function TileTooltip(self)
   local p = self.pick
   if not p then return end
   local skill = ns.SKILLS[p.key]
   local rank = p.rank
+  if beastTable then beastTable:Hide() end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   if not pcall(GameTooltip.SetSpellByID, GameTooltip, skill.ranks[rank].spell) then
     GameTooltip:AddLine(ns.SkillName(skill))
@@ -188,11 +264,7 @@ local function TileTooltip(self)
   local beasts = BeastsFor(skill, rank, state)
   if beasts then
     GameTooltip:AddLine(" ")
-    for _, beast in ipairs(beasts) do
-      local r, g, b = LevelColor(beast)
-      GameTooltip:AddDoubleLine(beast.name .. "  |cff999999" .. beast.family .. "|r",
-        beast.levels .. "  |cff999999" .. beast.place .. "|r", 1, 0.82, 0, r, g, b)
-    end
+    AddBeastTable(self, beasts, TileTooltip)
     GameTooltip:AddLine(CREDIT, 0.5, 0.5, 0.5)
   end
   GameTooltip:Show()
