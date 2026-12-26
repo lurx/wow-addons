@@ -15,6 +15,69 @@ if not FOREVER then
   return
 end
 
+-- When the hunter picks up a pet ability, the game only says so in chat: "You have
+-- learned a new spell: [Bite]." The same line is shown on screen for a second.
+local NOTICE_TIME = 1
+local notice, waiting = nil, {}
+
+local function ShowNotice(text)
+  if not notice then
+    notice = CreateFrame("Frame", "BeastTalentsNotice", UIParent)
+    notice:SetSize(1, 1)
+    notice:SetPoint("CENTER", 0, 220)
+    notice:SetFrameStrata("HIGH")
+    notice:Hide()
+    notice.text = notice:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    notice.text:SetPoint("CENTER")
+    notice:SetScript("OnUpdate", function(self, elapsed)
+      self.left = self.left - elapsed
+      if self.left > 0 then return end
+      self:Hide()
+      if waiting[1] then ShowNotice(table.remove(waiting, 1)) end
+    end)
+  end
+  if notice:IsShown() then waiting[#waiting + 1] = text return end -- one after the other
+  if ns.UseEUI() then ns.eui.Font(notice.text) end
+  notice.text:SetText(text)
+  notice.left = NOTICE_TIME
+  notice:Show()
+end
+
+-- Is this the game's "you have learned" line, in the player's language?
+local function IsLearnLine(text)
+  local known = false
+  for _, key in ipairs({ "ERR_LEARN_SPELL_S", "ERR_LEARN_ABILITY_S", "ERR_LEARN_PASSIVE_S" }) do
+    local before = type(_G[key]) == "string" and _G[key]:match("^(.-)%%s")
+    if before then
+      known = true
+      if text:sub(1, #before) == before then return true end
+    end
+  end
+  return not known
+end
+
+local function OnSystemMessage(text)
+  -- In boss fights, keystone runs and PvP the game may hide chat text from addons.
+  if (issecretvalue and issecretvalue(text)) or type(text) ~= "string" then return end
+  local id, name = text:match("|Hspell:(%d+)[^|]*|h%[(.-)%]|h")
+  if not id or not IsLearnLine(text) then return end
+  local ours = ns.isLearnSpell[tonumber(id)]
+  if not ours then -- Sonic Blast's learn spells aren't known, so go by its name
+    local sonic = ns.SkillName(ns.SKILLS.sonicblast)
+    ours = name:sub(1, #sonic) == sonic
+  end
+  if ours then ShowNotice(text) end
+end
+
+-- A made-up line, to see the notice without learning anything.
+local function TestNotice()
+  local id = ns.SKILLS.bite.ranks[1].learn
+  local line = type(ERR_LEARN_SPELL_S) == "string" and ERR_LEARN_SPELL_S or "You have learned a new spell: %s."
+  OnSystemMessage((line:gsub("%%s", function()
+    return ("|cff71d5ff|Hspell:%d:0|h[%s]|h|r"):format(id, ns.SkillName(ns.SKILLS.bite))
+  end)))
+end
+
 local function Debug()
   local ctx = ns.ReadContext(ns.PetFamily() or ns.familyById[4])
   local f, name = ns.PetFamily()
@@ -50,6 +113,8 @@ SlashCmdList.BEASTTALENTS = function(msg)
     ns.OpenOptions()
   elseif msg == "debug" then
     Debug()
+  elseif msg == "test" then
+    TestNotice()
   else
     ns.Toggle()
   end
@@ -66,7 +131,7 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED",
-  "UNIT_PET", "UNIT_PET_TRAINING_POINTS", "UNIT_HAPPINESS", "SPELLS_CHANGED", "PET_BAR_UPDATE" }) do
+  "UNIT_PET", "UNIT_PET_TRAINING_POINTS", "UNIT_HAPPINESS", "SPELLS_CHANGED", "PET_BAR_UPDATE", "CHAT_MSG_SYSTEM" }) do
   pcall(frame.RegisterEvent, frame, e)
 end
 
@@ -86,6 +151,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
       EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", ns.StartTab)
     end
+  elseif event == "CHAT_MSG_SYSTEM" then
+    OnSystemMessage(arg1)
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.OnCombatStart()
   elseif event == "PLAYER_REGEN_ENABLED" then

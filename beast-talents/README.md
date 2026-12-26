@@ -29,6 +29,8 @@ Every skill except Growl and the passives is learned by taming a beast that has 
 
 The list comes from [Tamed!](https://github.com/moody/Tamed) 2.3.0 by moody (MIT license, included in `Beasts.lua`). You don't need Tamed installed, but it does more: every pet family, map pins, and a finder for your level.
 
+When you learn a rank, the game's own chat line ("You have learned a new spell: ...") also shows on screen for a second, in combat too. In boss fights, keystone runs and PvP the game may hide that line from addons, and then only chat shows it.
+
 ## The Pet tab
 
 Hunters also get a **Pet** tab in the Talents window, next to Primary and Secondary. It shows the same tree, with your pet's current ranks and points.
@@ -58,6 +60,7 @@ Hunters also get a **Pet** tab in the Talents window, next to Primary and Second
 - `/beast` opens or closes the tree.
 - `/beast auto` switches between the tree and Blizzard's window for Beast Training.
 - `/beast options` opens the options.
+- `/beast test` shows a sample of the on-screen message for a learned rank.
 - `/beast debug` prints what the addon sees, for bug reports.
 
 ## Install

@@ -588,5 +588,36 @@ check("closes with the window", T:IsShown() or ns.IsOpen(), false)
 talents:Show()
 ns.OPTIONS[2].set(false)
 check("tab can be turned off", beast.shown, false)
+-- The chat line for a learned rank, on screen for a second.
+ERR_LEARN_SPELL_S = "You have learned a new spell: %s."
+local function line(id, name, start)
+  return (start or "You have learned a new spell: ") .. "|cff71d5ff|Hspell:" .. id .. ":0|h[" .. name .. "]|h|r."
+end
+fire("CHAT_MSG_SYSTEM", "Honey has gone offline.")
+fire("CHAT_MSG_SYSTEM", line(133, "Fireball"))
+fire("CHAT_MSG_SYSTEM", line(26185, "Charge", "You have unlearned "))
+check("other lines show nothing", BeastTalentsNotice, nil)
+fire("PLAYER_REGEN_DISABLED"); combat = true
+fire("CHAT_MSG_SYSTEM", line(26185, "Charge"))
+local N = BeastTalentsNotice
+check("the chat line on screen, in combat", N.shown and N.text.text, line(26185, "Charge"))
+fire("CHAT_MSG_SYSTEM", line(1264745, "Pinch (Rank 1)"))
+N.scripts.OnUpdate(N, 0.9)
+check("stays for a second", N.shown and N.text.text, line(26185, "Charge"))
+N.scripts.OnUpdate(N, 0.2)
+check("then the next one", N.shown and N.text.text, line(1264745, "Pinch (Rank 1)"))
+N.scripts.OnUpdate(N, 1.1)
+check("then gone", N.shown, false)
+combat = false; fire("PLAYER_REGEN_ENABLED")
+fire("CHAT_MSG_SYSTEM", line(99999999, ns.SkillName(S.sonicblast) .. " (Rank 2)"))
+check("Sonic Blast goes by name", N.shown, true)
+N.scripts.OnUpdate(N, 1.1)
+issecretvalue = function() return true end
+fire("CHAT_MSG_SYSTEM", line(26185, "Charge"))
+check("a hidden line is left alone", N.shown, false)
+issecretvalue = nil
+SlashCmdList.BEASTTALENTS("test")
+check("test line", N.shown and N.text.text, line(17254, ns.SkillName(S.bite)))
+
 realPrint(count .. " checks, " .. fails .. " failed (Forever)")
 os.exit(fails == 0 and 0 or 1)
