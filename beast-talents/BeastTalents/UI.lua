@@ -13,7 +13,8 @@ local ADDON, ns = ...
 -- Sizes that differ between the windows and the tab: SetSizes.
 local WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT
 local BRANCH_HEAD, TILE, CHIP = 76, 40, 24
-local TAB_DROP = 26                -- the tab has room to spare below: centers the rows in it
+local TAB_DROP = 2                 -- the tab has a little room to spare below: centers the rows in it
+local CARE_H = 24                  -- the pet's happiness and loyalty, under the training points
 local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
 local BEAST_ROWS, BEAST_H = 6, 28    -- the list of beasts in the tab
 local CREDIT = "From Tamed! by moody"
@@ -46,11 +47,12 @@ local function Name(name) return name .. (inTab and "Tab" or eui and "EUI" or ""
 local function SetSizes()
   if inTab then
     -- The same places as Blizzard's talents: three columns, a strip above, a bar below.
-    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 1212, 0, 46, 0, 72, 70, 0, 36, 0
+    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 1212, 0, 46 + CARE_H, 0, 72, 70, 0, 36, 0
   else
-    -- HEAD is the title bar, then the family dropdown and points. GUTTER makes
+    -- HEAD is the title bar, then the family dropdown and points, then
+    -- happiness and loyalty. GUTTER makes
     -- room for the "Level 12" labels inside the first branch.
-    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 560, 8, 82, 48, 62, 58, 104, 34, 24
+    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 560, 8, 82 + CARE_H, 48, 62, 58, 104, 34, 24
   end
 end
 
@@ -663,6 +665,101 @@ local function BuildPoints()
   P.sub:SetTextColor(0.7, 0.7, 0.7)
 end
 
+-- Happiness and loyalty, under the training points.
+local MOODS = {
+  { global = "PET_HAPPINESS1", name = "Unhappy", color = { 0.8, 0.2, 0.15 } },
+  { global = "PET_HAPPINESS2", name = "Content", color = { 0.85, 0.65, 0.1 } },
+  { global = "PET_HAPPINESS3", name = "Happy", color = { 0.2, 0.65, 0.2 } },
+}
+local function MoodName(mood) return _G[MOODS[mood].global] or MOODS[mood].name end
+
+local function PaintCare(c)
+  local care = ctx and ctx.mine and ns.PetCare()
+  c.care = care or nil
+  c.body:SetShown(c.care ~= nil)
+  if not care then return end
+  c.bar:SetStatusBarColor(unpack(MOODS[care.mood].color))
+  if care.value then
+    c.bar:SetMinMaxValues(0, care.max)
+    c.bar:SetValue(care.value)
+    c.text:SetFormattedText("%s  %d/%d", MoodName(care.mood), care.value, care.max)
+  else
+    -- No exact number: fill the bar up to the mood's own third.
+    c.bar:SetMinMaxValues(0, 3)
+    c.bar:SetValue(care.mood)
+    c.text:SetText(MoodName(care.mood))
+  end
+  c.loyalty:SetText(care.loyalty and (care.loyalty .. (care.level and " (" .. care.level .. "/6)" or "")) or "")
+  c.arrow:SetShown(care.rate ~= 0)
+  c.loyalty:ClearAllPoints()
+  c.loyalty:SetPoint("RIGHT", care.rate ~= 0 and -20 or 0, 0)
+  if care.rate ~= 0 then
+    local up = care.rate > 0
+    Atlas(c.arrow, up and "minimal-scrollbar-arrow-top" or "minimal-scrollbar-arrow-bottom", 1)
+    c.arrow:SetSize(14, 9)
+    if up then c.arrow:SetVertexColor(0.2, 1, 0.2) else c.arrow:SetVertexColor(1, 0.25, 0.2) end
+  end
+end
+
+local function CareTooltip(self)
+  local care = self:GetParent().care
+  if not care then return end
+  GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+  GameTooltip:AddLine(MoodName(care.mood), 1, 0.82, 0)
+  if care.damage then GameTooltip:AddLine("Does " .. care.damage .. "% of normal damage", 1, 1, 1) end
+  GameTooltip:AddLine("The marks on the bar are where your pet turns Content and Happy.", 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("Loyalty: " .. (care.loyalty or "unknown"), 1, 0.82, 0)
+  if care.rate > 0 then GameTooltip:AddLine(GAINING_LOYALTY or "Gaining loyalty", 0.3, 1, 0.3)
+  elseif care.rate < 0 then GameTooltip:AddLine(LOSING_LOYALTY or "Losing loyalty", 1, 0.35, 0.3)
+  else GameTooltip:AddLine("Not changing", 1, 1, 1) end
+  GameTooltip:Show()
+end
+
+local function BuildCare()
+  local c = CreateFrame("Frame", nil, P)
+  P.care = c
+  c:SetSize(1, 1)
+  c:SetPoint("TOPRIGHT", inTab and -20 or -EDGE - 10, inTab and -44 or -68)
+  -- The body is hidden without a pet; c itself stays, to notice the next one.
+  local body = CreateFrame("Frame", nil, c)
+  c.body = body
+  body:SetSize(360, 20)
+  body:SetPoint("TOPRIGHT")
+  body:SetFrameLevel(P:GetFrameLevel() + 8)
+  body:EnableMouse(true)
+  body:SetScript("OnEnter", CareTooltip)
+  body:SetScript("OnLeave", GameTooltip_Hide)
+  c.arrow = body:CreateTexture(nil, "ARTWORK")
+  c.arrow:SetPoint("RIGHT")
+  c.arrow:SetDesaturated(true)
+  c.loyalty = Text(body, "GameFontHighlight", "RIGHT")
+
+  local bar = CreateFrame("StatusBar", nil, body)
+  c.bar = bar
+  bar:SetSize(170, 14)
+  bar:SetPoint("RIGHT", c.loyalty, "LEFT", -12, 0)
+  bar:SetStatusBarTexture(eui and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
+  local back = bar:CreateTexture(nil, "BACKGROUND")
+  back:SetPoint("TOPLEFT", -1, 1)
+  back:SetPoint("BOTTOMRIGHT", 1, -1)
+  back:SetColorTexture(0, 0, 0, 0.8)
+  for i = 1, 2 do
+    local mark = bar:CreateTexture(nil, "OVERLAY")
+    mark:SetSize(1, 14)
+    mark:SetPoint("LEFT", 170 * i / 3, 0)
+    mark:SetColorTexture(1, 1, 1, 0.6)
+  end
+  c.text = Text(bar, nil, "CENTER")
+  c.text:SetPoint("CENTER")
+  c.text:SetDrawLayer("OVERLAY")
+  local wait = 0
+  c:SetScript("OnUpdate", function(self, elapsed)
+    wait = wait - elapsed
+    if wait <= 0 then wait = 1; PaintCare(self) end
+  end)
+end
+
 -- The window's border, title and X.
 local function BuildWindow()
   if eui then eui.Shell(P) else BuildTalentArt() end
@@ -718,6 +815,7 @@ local function Build()
   end
 
   BuildPoints()
+  BuildCare()
   BuildDropdown()
   BuildDetails()
   BuildFooter()
@@ -970,6 +1068,7 @@ function ns.Refresh()
   P.pointsLabel:SetText(ctx.mine and ctx.free and "Training points" or "")
   P.points:SetText(ctx.mine and ctx.free or "")
   if P.pointsBox then P.pointsBox:SetShown(ctx.mine and ctx.free ~= nil) end
+  PaintCare(P.care)
   if P.titleText then
     P.titleText:SetText(ctx.mine and "Beast Talents: " .. (UnitName("pet") or family.name) or "Beast Talents")
   end

@@ -86,6 +86,41 @@ local function PetKnows(spell)
   return Read(IsSpellKnown, spell, true) == true
 end
 
+-- How the pet feels, or nil without a hunter pet.
+--   mood    1 unhappy, 2 content, 3 happy
+--   value   exact happiness out of max. Only for showing: the game may mark both
+--           secret, and then comparing or calculating with them is an error.
+--   rate    below 0 losing loyalty, above 0 gaining it
+--   level   of loyalty, 1 to 6, if the stable data tells (the pet itself only has a name)
+local HAPPINESS = Enum and Enum.PowerType and Enum.PowerType.Happiness or 27
+local loyaltyLevels = {}
+function ns.PetCare()
+  if not (ns.HasPet() and C_PetInfo and C_PetInfo.GetPetHappiness) then return nil end
+  local ok, mood, damage, rate = pcall(C_PetInfo.GetPetHappiness)
+  local function Hidden(v) return issecretvalue and issecretvalue(v) end
+  if not ok or Hidden(mood) or type(mood) ~= "number" or mood < 1 or mood > 3 then return nil end
+  local care = { mood = mood, rate = 0 }
+  if not Hidden(damage) then care.damage = damage end
+  if not Hidden(rate) and type(rate) == "number" then care.rate = rate end
+  local gotValue, value = pcall(UnitPower, "pet", HAPPINESS)
+  local gotMax, max = pcall(UnitPowerMax, "pet", HAPPINESS)
+  if gotValue and gotMax and (Hidden(max) or (type(max) == "number" and max > 0)) then
+    care.value, care.max = value, max
+  end
+  local name = Read(C_PetInfo.GetPetLoyalty)
+  if name and name ~= "" then
+    care.loyalty = name
+    if not loyaltyLevels[name] then
+      local info = Read(C_StableInfo and C_StableInfo.GetStablePetInfo, 1) -- 1: the pet that's out
+      if type(info) == "table" and Read(function() return info.loyaltyName == name end) then
+        loyaltyLevels[name] = info.loyaltyLevel
+      end
+    end
+    care.level = loyaltyLevels[name]
+  end
+  return care
+end
+
 -- The rank number out of "Rank 3", "Rang 3", ...
 local function RankNumber(text)
   return type(text) == "string" and tonumber(text:match("%d+")) or nil

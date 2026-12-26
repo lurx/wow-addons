@@ -14,6 +14,7 @@ Created by Lurx.
   - **Gold frame:** your pet has ranks in it.
   - **Grey frame:** not available now. Hover to see why. The darkest ones need a higher pet level, or you haven't learned them yet.
 - The number on each branch is the training points your pet has spent there.
+- Under the training points: your pet's exact happiness, with marks where it turns Content and Happy, and its loyalty. A green arrow means it's gaining loyalty, a red one that it's losing it. No arrow means it isn't changing.
 - Click a square to pick the best rank your pet can take, or pick a rank yourself from the numbers below the tree. Then press **Train**.
 - `/beast` opens the tree anywhere, to look around without training.
 

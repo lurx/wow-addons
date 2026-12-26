@@ -29,6 +29,13 @@ local function Debug()
     end
     print("  " .. key .. " (pet " .. (ctx.mine and ctx.petRank(key) or "?") .. "): " .. table.concat(parts, " "))
   end
+  local care = ns.PetCare()
+  if care then
+    print(("  happiness: mood %s, exact %s/%s"):format(tostring(care.mood), tostring(care.value), tostring(care.max)))
+    print("  loyalty: " .. tostring(care.loyalty) .. ", level " .. tostring(care.level) .. ", rate " .. tostring(care.rate))
+  else
+    print("  happiness and loyalty: not available")
+  end
   local s = ns.BlizzardSelection(ctx)
   print("  Blizzard selection: " .. (s and (s.key .. " " .. s.rank) or "none"))
 end
@@ -59,7 +66,7 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED",
-  "UNIT_PET", "UNIT_PET_TRAINING_POINTS", "SPELLS_CHANGED", "PET_BAR_UPDATE" }) do
+  "UNIT_PET", "UNIT_PET_TRAINING_POINTS", "UNIT_HAPPINESS", "SPELLS_CHANGED", "PET_BAR_UPDATE" }) do
   pcall(frame.RegisterEvent, frame, e)
 end
 

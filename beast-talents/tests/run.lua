@@ -23,6 +23,9 @@ function Frame:CreateMaskTexture() return new("MaskTexture", nil, self) end
 function Frame:SetAtlas(a) self.atlas = a end
 function Frame:CreateFontString() return new("FontString", nil, self) end
 function Frame:SetText(t) self.text = t end
+function Frame:SetFormattedText(...) self.text = string.format(...) end
+function Frame:SetValue(v) self.value = v end
+function Frame:GetParent() return self.parent end
 function Frame:GetText() return self.text end
 function Frame:GetStringWidth() return 80 end
 function Frame:GetFrameLevel() return self.level or 1 end
@@ -112,6 +115,12 @@ function UnitCreatureFamily() return pet.family, pet.id end
 function IsPlayerSpell(id) return learned[id] == true end
 C_SpellBook = { IsSpellKnown = function(id, bank) return bank == 1 and pet.knows[id] == true end }
 C_PetInfo = { GetPetTrainingPoints = function() return pet.total, pet.used end }
+local care = { mood = 3, damage = 125, rate = 1, loyalty = "Best Friend", value = 842, max = 1000 }
+C_PetInfo.GetPetHappiness = function() if care then return care.mood, care.damage, care.rate end end
+C_PetInfo.GetPetLoyalty = function() return care and care.loyalty end
+C_StableInfo = { GetStablePetInfo = function() return { loyaltyName = "Best Friend", loyaltyLevel = 6 } end }
+function UnitPower(_, kind) return kind == 27 and care.value or 0 end
+function UnitPowerMax(_, kind) return kind == 27 and care.max or 0 end
 C_Texture = { GetAtlasInfo = function() return { width = 44, height = 44, file = 1, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 } end }
 C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellDescription = function() return "desc" end }
 
@@ -438,6 +447,39 @@ end
 check("three in a row", offsets("growl", "claw", "bite"), "-72 0 72")
 check("two in a row", offsets("stamina", "armor"), "-36 36")
 check("one in a row", offsets("cower", "swipe", "dash"), "0 0 0")
+-- Happiness and loyalty.
+local C = T.care
+local function careNow() C.scripts.OnUpdate(C, 2) end
+careNow()
+check("exact happiness", C.text.text .. " " .. C.bar.value, "Happy  842/1000 842")
+check("loyalty with its level", C.loyalty.text, "Best Friend (6/6)")
+check("gaining", C.arrow.shown and C.arrow.atlas, "minimal-scrollbar-arrow-top")
+care.mood, care.rate, care.value, care.loyalty = 1, -1, 100, "Rebellious"; careNow()
+check("unhappy and losing", C.text.text .. C.arrow.atlas, "Unhappy  100/1000minimal-scrollbar-arrow-bottom")
+check("no level when the stable doesn't tell", C.loyalty.text, "Rebellious")
+care.rate = 0; careNow()
+check("steady has no arrow", C.arrow.shown, false)
+care.max = 0; careNow()
+check("mood alone without a number", C.text.text .. C.bar.value, "Unhappy1")
+C.body.scripts.OnEnter(C.body)
+local was = care
+care = nil; careNow()
+check("hidden when the game says nothing", C.body.shown, false)
+care = was; care.max = 1000; careNow()
+check("back again", C.body.shown, true)
+-- Values the game marks secret can be shown, never compared or calculated with.
+local secret = setmetatable({}, { __lt = function() error("compared a secret") end, __le = function() error("compared a secret") end })
+function issecretvalue(v) return rawequal(v, secret) end
+care.value, care.max = secret, secret
+C.text.SetFormattedText = function(self, _, _, v) self.text = v end
+careNow()
+check("secret happiness still shows", rawequal(C.bar.value, secret) and rawequal(C.text.text, secret), true)
+care.rate = secret; careNow()
+check("secret rate means no arrow", C.arrow.shown, false)
+issecretvalue = nil
+care.value, care.max, care.rate = 842, 1000, 1
+SlashCmdList.BEASTTALENTS("debug")
+
 -- Picking a rank the hunter hasn't learned lists the beasts that teach it.
 local function tabTile(key)
   for n = 1, 40 do local t = _G["BeastTalentsTile" .. n .. "Tab"]; if t and t.key == key then return t end end
