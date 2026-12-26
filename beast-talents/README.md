@@ -1,0 +1,48 @@
+# Beast Talents
+
+Turns the Beast Training window in WoW Forever into a talent tree for your pet. Every skill is a square, and only the skills your pet's family can learn are shown.
+
+Created by Lurx.
+
+> **In development.** This is a dev build with one family, bears. It hasn't been tested in the game yet.
+
+## How it works
+
+- Cast **Beast Training** with a bear out and the tree opens in place of Blizzard's window.
+- Each square shows your pet's rank and the highest rank, like `3/8`.
+  - **Green border:** a higher rank can be trained now.
+  - **Gold border:** your pet has ranks, and a bright gold one is maxed.
+  - **Grey:** not available. Hover to see why: you haven't learned it, your pet's level is too low, or it's short on training points.
+- Click a square to pick the best rank your pet can take, or pick a rank yourself from the numbers below the tree. Then press **Train**.
+- `/beast` opens the tree anywhere, to look around without training.
+
+## Good to know
+
+- The game doesn't let addons train pets. The addon passes your own clicks on to Blizzard's window, which stays open underneath.
+- Blizzard's list can only select a rank that is scrolled into view. When yours isn't, the list comes out on the left: scroll to the rank, then click its square again.
+- Ranks hidden by the Filter in Blizzard's list can't be trained from the tree.
+- Other families are in the dropdown but can't be picked yet. Pets from those families keep Blizzard's window.
+- The tree closes in combat and comes back afterwards.
+- On Retail the addon does nothing, because Beast Training doesn't exist there.
+
+## Commands
+
+- `/beast` opens or closes the tree.
+- `/beast auto` switches between the tree and Blizzard's window for Beast Training.
+- `/beast debug` prints what the addon sees, for bug reports.
+
+## Install
+
+Copy the `BeastTalents` folder into `World of Warcraft/_forever_/Interface/AddOns/`, then start the game or `/reload`.
+
+## Reporting a bug
+
+[Open an issue on GitHub](https://github.com/lurx/wow-addons/issues) with what you clicked, the output of `/beast debug`, and any Lua error text.
+
+## Support
+
+Beast Talents is free. If you'd like to say thanks, you can [support me on Ko-fi](https://ko-fi.com/lurxie).
+
+## License
+
+MIT, see [LICENSE](../LICENSE).

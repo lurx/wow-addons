@@ -1,0 +1,14 @@
+## Interface: 120107, 120105, 120100, 120007, 120005, 120001, 120000, 16001
+## Title: Beast Talents
+## Notes: Turns Forever's Beast Training window into a talent tree for your pet. /beast to browse.
+## Version: 0.1.0-dev
+## Author: Lurx
+## SavedVariables: BeastTalentsDB
+## SavedVariablesPerCharacter: BeastTalentsCharDB
+## IconTexture: Interface\Icons\Ability_Hunter_BeastCall
+
+Data.lua
+Logic.lua
+Trainer.lua
+UI.lua
+Core.lua

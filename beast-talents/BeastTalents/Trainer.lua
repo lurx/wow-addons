@@ -1,0 +1,153 @@
+local _, ns = ...
+
+-- Reads the pet and Blizzard's Beast Training window.
+--
+-- The game refuses BuyTrainerService from addons in that window, and writing to
+-- any of the window's fields (or calling its Lua functions) makes its own Train
+-- button fail too. So this file only ever reads. The clicks that pick a row and
+-- press Train go through secure buttons in UI.lua, which act as the player's own
+-- click on Blizzard's buttons.
+
+ns.BEAST_TRAINING = 5149
+local PET_TRAINER = Enum and Enum.TrainerType and Enum.TrainerType.Pet or 3
+local PET_BANK = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet or 1
+
+-- Calls a game function that may be missing; hidden ("secret") values become nil.
+local function Read(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local function pack(ok, ...)
+    if not ok then return nil end
+    local a, b = ...
+    if issecretvalue then
+      if issecretvalue(a) then a = nil end
+      if issecretvalue(b) then b = nil end
+    end
+    return a, b
+  end
+  return pack(pcall(fn, ...))
+end
+
+function ns.SpellName(id, fallback)
+  return Read(C_Spell and C_Spell.GetSpellName, id) or fallback
+end
+
+function ns.SkillName(skill) return ns.SpellName(skill.ranks[1].spell, skill.name) end
+
+function ns.IsPetTrainerOpen()
+  local f = ClassTrainerFrame
+  return f ~= nil and f:IsShown() and Read(C_Trainer and C_Trainer.GetTrainerType) == PET_TRAINER
+end
+
+function ns.HasPet() return Read(UnitExists, "pet") and true or false end
+
+function ns.PetFamily()
+  if not ns.HasPet() then return nil end
+  local name, id = Read(UnitCreatureFamily, "pet")
+  if id and ns.familyById[id] then return ns.familyById[id], name end
+  for _, f in ipairs(ns.FAMILIES) do
+    if f.name == name then return f, name end
+  end
+  return nil, name
+end
+
+local function PetKnows(spell)
+  if C_SpellBook and C_SpellBook.IsSpellKnown then
+    return Read(C_SpellBook.IsSpellKnown, spell, PET_BANK) == true
+  end
+  return Read(IsSpellKnown, spell, true) == true
+end
+
+-- The rank number out of "Rank 3", "Rang 3", ...
+local function RankNumber(text)
+  return type(text) == "string" and tonumber(text:match("%d+")) or nil
+end
+
+-- Skill and rank of one trainer row: by the spell in its tooltip, else by name.
+local function Identify(index, name, rankText, names)
+  local data = Read(C_TooltipInfo and C_TooltipInfo.GetTrainerService, index)
+  local id = type(data) == "table" and data.id
+  if id and not (issecretvalue and issecretvalue(id)) and ns.bySpell[id] then
+    return ns.bySpell[id].key, ns.bySpell[id].rank
+  end
+  local key = name and names[name]
+  if not key then return nil end
+  return key, RankNumber(rankText) or (#ns.SKILLS[key].ranks == 1 and 1 or nil)
+end
+
+-- Rows of the open window: [key][rank], and by row number.
+local function ReadRows()
+  local listed, byIndex = {}, {}
+  local names = {}
+  for key, skill in pairs(ns.SKILLS) do names[ns.SkillName(skill)] = key end
+  for i = 1, Read(GetNumTrainerServices) or 0 do
+    local ok, name, status, _, level, rankText = pcall(GetTrainerServiceInfo, i)
+    if ok and name then
+      local key, rank = Identify(i, name, rankText, names)
+      if key and rank then
+        listed[key] = listed[key] or {}
+        listed[key][rank] = { index = i, status = status, level = level, cost = Read(GetTrainerServiceCost, i) }
+        byIndex[i] = { key = key, rank = rank }
+      end
+    end
+  end
+  return listed, byIndex
+end
+
+-- Everything the tree needs to know, for one family's tree.
+function ns.ReadContext(family)
+  local petFamily = ns.PetFamily()
+  local ctx = { family = family, mine = petFamily ~= nil and petFamily == family, listed = {}, byIndex = {} }
+  ctx.open = ctx.mine and ns.IsPetTrainerOpen()
+
+  local seen = ns.charDB.learned
+  if ctx.open then
+    ctx.listed, ctx.byIndex = ReadRows()
+    -- Every rank in the list is one the hunter has learned: remember it.
+    for key, ranks in pairs(ctx.listed) do
+      seen[key] = seen[key] or {}
+      for rank in pairs(ranks) do seen[key][rank] = true end
+    end
+  end
+
+  if ctx.mine then
+    ctx.level = Read(UnitLevel, "pet")
+    local total, used = Read(C_PetInfo and C_PetInfo.GetPetTrainingPoints)
+    if total and used then ctx.total, ctx.free = total, math.max(total - used, 0) end
+  end
+
+  local ranks = {}
+  function ctx.petRank(key)
+    if not ranks[key] then
+      ranks[key] = 0
+      for rank, r in ipairs(ns.SKILLS[key].ranks) do
+        if PetKnows(r.spell) then ranks[key] = rank end
+      end
+    end
+    return ranks[key]
+  end
+  function ctx.learned(key, rank)
+    if seen[key] and seen[key][rank] then return true end
+    return Read(IsPlayerSpell, ns.SKILLS[key].ranks[rank].learn) == true
+  end
+  return ctx
+end
+
+-- Blizzard's list button for a row, if it's scrolled into view. The list reuses
+-- its buttons, so this is looked up again for every click.
+function ns.RowButton(index)
+  local box = ClassTrainerFrame and ClassTrainerFrame.ScrollBox
+  local target = box and box.ScrollTarget
+  if not target then return nil end
+  for _, b in ipairs({ target:GetChildren() }) do
+    if b.GetID and b:GetID() == index and b.selectedTex and b:IsVisible() then return b end
+  end
+  return nil
+end
+
+-- What Blizzard's own Train button would train right now.
+function ns.BlizzardSelection(ctx)
+  local f = ClassTrainerFrame
+  local shown = f and f.selectedService
+  if not shown then return nil end
+  return ctx.byIndex[f.displayIndexToSkillIndex and f.displayIndexToSkillIndex[shown] or shown]
+end

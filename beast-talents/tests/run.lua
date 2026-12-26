@@ -1,0 +1,277 @@
+-- Runs the addon against a small stand-in for the game: lua5.1 tests/run.lua
+-- (from beast-talents/). It checks our logic and flow, not the real client.
+local realPrint = print
+local fails, count = 0, 0
+local function check(what, got, want)
+  count = count + 1
+  if got ~= want then fails = fails + 1; realPrint("FAIL " .. what .. ": got " .. tostring(got) .. ", want " .. tostring(want)) end
+end
+
+-- Frames -----------------------------------------------------------------
+local Frame = {}
+local function new(kind, name, parent)
+  local f = { kind = kind, parent = parent, shown = true, alpha = 1, scripts = {}, attr = {}, kids = {}, enabled = true }
+  setmetatable(f, { __index = function(_, k) return Frame[k] or (k:match("^[A-Z]") and k ~= "TitleContainer" and k ~= "PortraitContainer"
+    and k ~= "TitleText" and k ~= "CloseButton" and function() end or nil) end })
+  if parent and parent.kids then parent.kids[#parent.kids + 1] = f end
+  if name then _G[name] = f end
+  return f
+end
+function Frame:CreateTexture() return new("Texture", nil, self) end
+function Frame:CreateFontString() return new("FontString", nil, self) end
+function Frame:SetText(t) self.text = t end
+function Frame:GetText() return self.text end
+function Frame:GetStringWidth() return 80 end
+function Frame:GetFrameLevel() return 1 end
+function Frame:GetEffectiveScale() return 1 end
+function Frame:GetChildren() return unpack(self.kids) end
+function Frame:SetID(i) self.id = i end
+function Frame:GetID() return self.id or 0 end
+function Frame:SetAlpha(a) self.alpha = a end
+function Frame:SetScript(n, fn) self.scripts[n] = fn end
+function Frame:GetScript(n) return self.scripts[n] end
+function Frame:Protected(what) if InCombatLockdown() and self.secure then error("blocked in combat: " .. what) end end
+function Frame:Show() self:Protected("Show"); self.shown = true end
+function Frame:Hide()
+  self:Protected("Hide")
+  local was = self.shown
+  self.shown = false
+  if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function Frame:SetShown(v) if v then self:Show() else self:Hide() end end
+function Frame:IsShown() return self.shown end
+function Frame:IsVisible() return self.shown and (not self.parent or self.parent == UIParent or self.parent:IsVisible()) end
+function Frame:SetEnabled(v) self.enabled = v and true or false end
+function Frame:Enable() self.enabled = true end
+function Frame:Disable() self.enabled = false end
+function Frame:IsEnabled() return self.enabled end
+function Frame:SetAttribute(k, v) self:Protected("SetAttribute"); self.attr[k] = v end
+function Frame:GetLeft() return self.left end
+function Frame:GetRight() return self.right end
+function Frame:GetTop() return self.top end
+function Frame:SetPoint(...) self:Protected("SetPoint"); self.point = { ... } end
+function Frame:SetupMenu(fn) self.menu = fn end
+function Frame:Click()
+  if not self.enabled then return end
+  local s = self.scripts
+  if s.PreClick then s.PreClick(self, "LeftButton") end
+  if self.secure and self.attr.type == "click" and self.attr.clickbutton then self.attr.clickbutton:Click() end
+  if s.OnClick then s.OnClick(self, "LeftButton") end
+  if s.PostClick then s.PostClick(self, "LeftButton") end
+end
+
+-- Game -------------------------------------------------------------------
+UIParent = new("Frame")
+local combat = false
+function InCombatLockdown() return combat end
+function CreateFrame(kind, name, parent, template)
+  local f = new(kind, name, parent or UIParent)
+  if template and template:find("Secure") then
+    f.secure = true
+    local p = f.parent -- a secure child locks its parents in combat too
+    while p and p ~= UIParent do p.secure = true; p = p.parent end
+  end
+  return f
+end
+tinsert = table.insert
+UISpecialFrames, StaticPopupDialogs, SlashCmdList = {}, {}, {}
+OKAY, TRAIN = "Okay", "Train"
+local message
+UIErrorsFrame = { AddMessage = function(_, t) message = t end }
+GameTooltip = new("GameTooltip")
+function GameTooltip_Hide() end
+local printed = {}
+local build = tonumber(arg and arg[1]) or 16001
+function GetBuildInfo() return "", "", "", build end
+local ticks, delayed = {}, {}
+C_Timer = { After = function(_, fn) delayed[#delayed + 1] = fn end, NewTicker = function(_, fn) ticks[#ticks + 1] = fn end }
+local function settle()
+  while #delayed > 0 do table.remove(delayed, 1)() end
+  for _, fn in ipairs(ticks) do fn() end
+end
+
+local pet = { family = "Bear", id = 4, level = 20, total = 60, used = 0, knows = {} }
+local learned = {}
+function UnitExists() return pet ~= nil end
+function UnitName() return "Honey" end
+function UnitLevel() return pet.level end
+function UnitCreatureFamily() return pet.family, pet.id end
+function IsPlayerSpell(id) return learned[id] == true end
+C_SpellBook = { IsSpellKnown = function(id, bank) return bank == 1 and pet.knows[id] == true end }
+C_PetInfo = { GetPetTrainingPoints = function() return pet.total, pet.used end }
+C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellDescription = function() return "desc" end }
+
+-- Blizzard's window: a list of services of which only seven are scrolled into view.
+local trainerType, services, scroll = 0, {}, 0
+C_Trainer = { GetTrainerType = function() return trainerType end }
+function GetNumTrainerServices() return #services end
+function GetTrainerServiceInfo(i) local s = services[i]; return "x", s.status, 1, s.level, "" end
+function GetTrainerServiceCost(i) return services[i].cost end
+C_TooltipInfo = { GetTrainerService = function(i) return { id = services[i].spell } end }
+ClassTrainerFrame = new("Frame", nil, UIParent)
+ClassTrainerFrame.shown, ClassTrainerFrame.left, ClassTrainerFrame.right, ClassTrainerFrame.top = false, 16, 354, 700
+ClassTrainerFrame.ScrollBox = new("Frame", nil, ClassTrainerFrame)
+ClassTrainerFrame.ScrollBox.ScrollTarget = new("Frame", nil, ClassTrainerFrame.ScrollBox)
+ClassTrainerFrame.CloseButton = new("Button", nil, ClassTrainerFrame)
+ClassTrainerTrainButton = new("Button", nil, ClassTrainerFrame)
+local function drawRows()
+  local rows = ClassTrainerFrame.ScrollBox.ScrollTarget.kids
+  for n = 1, 7 do
+    local b = rows[n] or new("Button", nil, ClassTrainerFrame.ScrollBox.ScrollTarget)
+    b.selectedTex = true
+    b:SetID(scroll + n)
+    b.shown = services[scroll + n] ~= nil
+    b.scripts.OnClick = function(self) ClassTrainerFrame.selectedService = self:GetID() end
+  end
+  local s = services[ClassTrainerFrame.selectedService or 0]
+  ClassTrainerTrainButton.enabled = s ~= nil and s.status == "available" and pet.total - pet.used >= s.cost
+end
+local bought
+ClassTrainerTrainButton.scripts.OnClick = function()
+  local s = services[ClassTrainerFrame.selectedService]
+  bought = s.spell
+  pet.knows[s.spell] = true
+  pet.used = pet.used + s.cost
+  s.status = "used"
+  drawRows()
+end
+
+-- Load -------------------------------------------------------------------
+print = function(...) printed[#printed + 1] = table.concat({ tostringall and "" or "", tostring((...)) }) end
+local ns = {}
+for _, file in ipairs({ "Data", "Logic", "Trainer", "UI", "Core" }) do
+  assert(loadfile("BeastTalents/" .. file .. ".lua"))("BeastTalents", ns)
+end
+
+if build >= 100000 then
+  SlashCmdList.BEASTTALENTS("")
+  check("retail only prints a line", #printed, 1)
+  check("retail builds no window", BeastTalentsFrame, nil)
+  realPrint(count .. " checks, " .. fails .. " failed (Retail)")
+  os.exit(fails == 0 and 0 or 1)
+end
+
+local events
+for _, f in ipairs(UIParent.kids) do if f.scripts.OnEvent then events = f end end
+local function fire(e, ...) events.scripts.OnEvent(events, e, ...); settle() end
+fire("ADDON_LOADED", "BeastTalents")
+
+-- Data ---------------------------------------------------------------------
+for key, skill in pairs(ns.SKILLS) do
+  for i = 2, #skill.ranks do
+    check(key .. " levels go up", skill.ranks[i].level >= skill.ranks[i - 1].level, true)
+    check(key .. " costs go up", skill.ranks[i].cost >= skill.ranks[i - 1].cost, true)
+  end
+end
+local inTree, used = {}, {}
+for _, b in ipairs(ns.familyById[4].tree.branches) do
+  for _, c in ipairs(b.cells) do
+    check("known skill " .. c[1], ns.SKILLS[c[1]] ~= nil, true)
+    check("one square per spot " .. c[1], used[b.title .. c[2] .. "," .. c[3]], nil)
+    used[b.title .. c[2] .. "," .. c[3]] = true
+    inTree[c[1]] = true
+    local tier = ns.familyById[4].tree.tiers[c[2]] or ns.familyById[4].tree.tiers[c[2] - 1]
+    check("tier matches first rank of " .. c[1], ns.SKILLS[c[1]].ranks[1].level, tier)
+  end
+end
+for key in pairs(ns.SKILLS) do check(key .. " is in the bear tree", inTree[key], true) end
+
+local function tile(key)
+  for i = 1, 40 do local t = _G["BeastTalentsTile" .. i]; if t and t.key == key then return t end end
+end
+
+-- Browse without a pet: nothing trainable, everything still shows.
+local bear = pet
+pet = nil
+SlashCmdList.BEASTTALENTS("")
+check("browse opens", BeastTalentsFrame:IsShown(), true)
+check("13 bear skills", (function() local n = 0; for i = 1, 40 do local t = _G["BeastTalentsTile" .. i]; if t and t:IsShown() then n = n + 1 end end return n end)(), 13)
+check("counter without pet", tile("claw").count.text, "0/8")
+check("no open button without pet", BeastTalentsOpen:IsShown(), false)
+SlashCmdList.BEASTTALENTS("")
+check("toggle closes", BeastTalentsFrame:IsShown(), false)
+pet = bear
+
+-- Opens as the tree -----------------------------------------------------------
+local S = ns.SKILLS
+local function service(key, rank, status, cost)
+  local r = S[key].ranks[rank]
+  services[#services + 1] = { spell = r.spell, status = status, level = r.level, cost = cost or r.cost }
+end
+pet.knows[S.claw.ranks[1].spell] = true
+service("claw", 1, "used"); service("claw", 2, "available"); service("claw", 3, "available"); service("claw", 4, "unavailable")
+service("bite", 1, "available"); service("growl", 1, "available"); service("growl", 2, "available"); service("growl", 3, "available")
+service("stamina", 1, "available"); service("stamina", 2, "available"); service("fire", 1, "available")
+trainerType, ClassTrainerFrame.shown, ClassTrainerFrame.selectedService = 3, true, 2
+drawRows()
+fire("TRAINER_SHOW")
+check("tree replaces the window", BeastTalentsFrame:IsShown(), true)
+check("Blizzard's window is see-through", ClassTrainerFrame.alpha, 0)
+check("tree sits on top of it", BeastTalentsFrame.point[4], 16)
+check("claw counter", tile("claw").count.text, "1/8")
+check("claw square goes for rank 3", tile("claw").pick.rank, 3)
+check("growl square goes for rank 3", tile("growl").pick.rank, 3)
+check("swipe is off", ns.SkillState(S.swipe, ns.ReadContext(ns.familyById[4])).why, "unlearned")
+check("train ready for Blizzard's own pick", BeastTalentsTrain.enabled, true)
+
+-- Pick and train a visible rank.
+tile("claw"):Click()
+check("click selects Blizzard's row", ClassTrainerFrame.selectedService, 3)
+drawRows(); settle()
+check("train enabled", BeastTalentsTrain.enabled, true)
+BeastTalentsTrain:Click(); settle()
+check("trained claw 3", bought, S.claw.ranks[3].spell)
+check("claw counter after", tile("claw").count.text, "3/8")
+check("train off after", BeastTalentsTrain.enabled, false)
+
+-- A rank scrolled out of view brings out Blizzard's list.
+bought = nil
+tile("stamina"):Click(); settle()
+check("list comes out", ClassTrainerFrame.alpha, 1)
+check("tree moves aside", BeastTalentsFrame.point[4], 358)
+check("train stays off", BeastTalentsTrain.enabled, false)
+scroll = 4; drawRows(); settle()
+tile("stamina"):Click(); drawRows(); settle()
+check("selected after scrolling", ClassTrainerFrame.selectedService, 10)
+-- If Blizzard's selection changes behind our back, Train must not buy it.
+ClassTrainerFrame.selectedService = 11
+BeastTalentsTrain.enabled = true
+BeastTalentsTrain:Click()
+check("never trains something else", bought, nil)
+ClassTrainerFrame.selectedService = 10; drawRows(); settle()
+BeastTalentsTrain:Click(); settle()
+check("trained stamina 2", bought, S.stamina.ranks[2].spell)
+
+-- Not enough points.
+pet.used = 58; drawRows(); settle()
+check("fire needs points", ns.RankState(S.fire, 1, ns.ReadContext(ns.familyById[4])), "points")
+
+-- Combat: hidden, Blizzard's window visible again, back afterwards.
+fire("PLAYER_REGEN_DISABLED")
+combat = true
+check("hidden in combat", BeastTalentsFrame:IsShown(), false)
+check("Blizzard's window is back", ClassTrainerFrame.alpha, 1)
+message = nil
+SlashCmdList.BEASTTALENTS("")
+check("combat message", message, "Beast Talents: Available after combat")
+settle()
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+check("back after combat", BeastTalentsFrame:IsShown(), true)
+
+-- Closing Blizzard's window closes the tree; other trainers are untouched.
+ClassTrainerFrame.shown = false
+fire("TRAINER_CLOSED")
+check("closes together", BeastTalentsFrame:IsShown(), false)
+trainerType, ClassTrainerFrame.shown = 0, true
+fire("TRAINER_SHOW")
+check("class trainer left alone", BeastTalentsFrame:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
+
+-- A pet without a tree keeps Blizzard's window.
+trainerType, pet.family, pet.id = 3, "Boar", 5
+fire("TRAINER_SHOW")
+check("boar keeps Blizzard's window", BeastTalentsFrame:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
+
+SlashCmdList.BEASTTALENTS("debug")
+realPrint(count .. " checks, " .. fails .. " failed (Forever)")
+os.exit(fails == 0 and 0 or 1)
