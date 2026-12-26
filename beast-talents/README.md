@@ -4,7 +4,7 @@ Turns the Beast Training window in WoW Forever into a talent tree for your pet. 
 
 Created by Lurx.
 
-> **In development.** This is a dev build with one family, bears. The new look, the EllesmereUI look and the Pet tab haven't been tested in the game yet, and neither has training a rank.
+> **In development.** This is a dev build with one family, bears. The tree opens in the game, but training a rank from it hasn't been confirmed yet.
 
 ## How it works
 

@@ -13,6 +13,7 @@ local ADDON, ns = ...
 -- Sizes that differ between the windows and the tab: SetSizes.
 local WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT
 local BRANCH_HEAD, TILE, CHIP = 76, 40, 24
+local TAB_DROP = 26                -- the tab has room to spare below: centers the rows in it
 local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastCall"
 
@@ -377,7 +378,7 @@ local function BuildDetails()
   P.detail = d
   local pad, chipY, descY, whyY = 14, -27, -57, 6
   if inTab then
-    pad, chipY, descY, whyY = 40, -BRANCH_HEAD - 44, -BRANCH_HEAD - 88, 30
+    pad, chipY, descY, whyY = 40, -BRANCH_HEAD - TAB_DROP - 44, -BRANCH_HEAD - TAB_DROP - 88, 30
   else
     d:SetHeight(DETAIL_H)
     d:SetPoint("BOTTOMLEFT", EDGE, FOOT + BAR_H)
@@ -387,7 +388,7 @@ local function BuildDetails()
     d.title:SetPoint("TOPLEFT", 14, -9)
   end
   d.info = Text(d, inTab and "GameFontHighlight" or nil, inTab and "LEFT" or "RIGHT")
-  if inTab then d.info:SetPoint("TOPLEFT", pad, -BRANCH_HEAD - 16) else d.info:SetPoint("TOPRIGHT", -14, -10) end
+  if inTab then d.info:SetPoint("TOPLEFT", pad, -BRANCH_HEAD - TAB_DROP - 16) else d.info:SetPoint("TOPRIGHT", -14, -10) end
   for i = 1, 10 do
     chips[i] = CreateChip(i, d)
     chips[i]:SetPoint("TOPLEFT", pad + (i - 1) * (CHIP + 6), chipY)
@@ -599,6 +600,13 @@ local function UseLook(newMode)
   if not new then Build() end
 end
 
+-- Centers a branch's round icon and name, together, over its column.
+local function CenterHeading(card, width)
+  local nameW = card.title:GetStringWidth()
+  card.icon:ClearAllPoints()
+  card.icon:SetPoint("CENTER", card, "TOPLEFT", (width - 36 - 15 - nameW) / 2 + 18, -36)
+end
+
 -- Lays out one family's tree: a card per branch, a row per tier. The first card
 -- is wider, for the level labels.
 local function Layout()
@@ -608,6 +616,7 @@ local function Layout()
   local n, x = 0, EDGE
   local gap = eui and 6 or 0
   local plainW = (WIDTH - 2 * EDGE - GUTTER - (columns - 1) * gap) / columns
+  local rowsTop = -BRANCH_HEAD - (inTab and TAB_DROP or 0)
   local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + rows * TIER_H + 8
   for i, branch in ipairs(tree.branches) do
     local card = cards[i] or CreateCard()
@@ -621,14 +630,21 @@ local function Layout()
     card.title:SetText(branch.title)
     card.icon:SetTexture(branch.icon)
     if not eui then
-      card.icon:ClearAllPoints()
-      card.icon:SetPoint("CENTER", card, "TOPLEFT", cardW / 2 - 55, -36)
+      if inTab then
+        CenterHeading(card, cardW)
+      else
+        card.icon:ClearAllPoints()
+        card.icon:SetPoint("CENTER", card, "TOPLEFT", cardW / 2 - 55, -36)
+      end
       PaintBranch(card, i, columns, cardW, cardH)
     end
     card:Show()
-    local wide = 1
-    for _, cell in ipairs(branch.cells) do wide = math.max(wide, cell[3]) end
-    local left = gutter + (plainW - wide * CELL) / 2
+    -- The window lines the squares up in columns. The tab centers every row.
+    local wide, inRow, placed = 1, {}, {}
+    for _, cell in ipairs(branch.cells) do
+      wide = math.max(wide, cell[3])
+      inRow[cell[2]] = (inRow[cell[2]] or 0) + 1
+    end
     for _, cell in ipairs(branch.cells) do
       n = n + 1
       local tile = tiles[n] or CreateTile(n)
@@ -636,8 +652,13 @@ local function Layout()
       tile.key = cell[1]
       tile:SetFrameLevel(P:GetFrameLevel() + 8)
       tile:ClearAllPoints()
+      local row = cell[2]
+      placed[row] = (placed[row] or 0) + 1
+      local column, across = cell[3], wide
+      if inTab then column, across = placed[row], inRow[row] end
+      local left = gutter + (plainW - across * CELL) / 2
       tile:SetPoint("TOPLEFT", card, "TOPLEFT",
-        left + (cell[3] - 1) * CELL + (CELL - TILE) / 2, -BRANCH_HEAD - (cell[2] - 1) * TIER_H - (TIER_H - TILE) / 2)
+        left + (column - 1) * CELL + (CELL - TILE) / 2, rowsTop - (cell[2] - 1) * TIER_H - (TIER_H - TILE) / 2)
       tile:Show()
     end
     x = x + cardW + gap
@@ -652,7 +673,8 @@ local function Layout()
     local d = P.detail
     d:SetSize(plainW, cardH)
     d:SetPoint("TOPLEFT", x, -HEAD)
-    d.icon:SetPoint("CENTER", d, "TOPLEFT", plainW / 2 - 85, -36)
+    d.width = plainW
+    CenterHeading(d, plainW)
     PaintBranch(d, columns, columns, plainW, cardH)
   end
   for i = count + 1, #cards do cards[i].branch = nil; cards[i]:Hide() end
@@ -661,7 +683,7 @@ local function Layout()
     local fs = tierLabels[i] or Text(cards[1], nil, "CENTER")
     tierLabels[i] = fs
     fs:ClearAllPoints()
-    fs:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 44 or GUTTER / 2 + 6, -BRANCH_HEAD - (i - 0.5) * TIER_H)
+    fs:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 44 or GUTTER / 2 + 6, rowsTop - (i - 0.5) * TIER_H)
     fs:SetText(level and ("Level\n" .. level) or "")
     fs:Show()
   end
@@ -741,6 +763,7 @@ local function RefreshDetails()
     d.icon:SetTexture(skill.icon)
     d.points:SetText(ctx.mine and ctx.petRank(skill.key) or 0)
     d.title:SetText(ns.SkillName(skill))
+    CenterHeading(d, d.width)
     d.info:SetText(rankText .. "  ·  " .. info)
   else
     d.title:SetText(ns.SkillName(skill) .. "  |cffffffff" .. rankText .. "|r")

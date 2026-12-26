@@ -399,6 +399,17 @@ check("tree fills the tab", T:IsShown() and T.point[4] == 300 and T.point[5] == 
 check("tab selected, Blizzard's not", beast.isSelected and primary.alpha == 0 and back.shown, true)
 check("no train button", T.detail.train.shown, false)
 check("can open Beast Training", T.detail.open.shown and T.detail.open.attr.type, "spell")
+-- Rows are centered in their column, 404 wide (squares are 40, 72 apart).
+local function offsets(...)
+  local out = {}
+  for i, key in ipairs({ ... }) do
+    for n = 1, 40 do local t = _G["BeastTalentsTile" .. n .. "Tab"]; if t and t.key == key then out[i] = t.point[4] + 20 - 202 end end
+  end
+  return table.concat(out, " ")
+end
+check("three in a row", offsets("growl", "claw", "bite"), "-72 0 72")
+check("two in a row", offsets("stamina", "armor"), "-36 36")
+check("one in a row", offsets("cower", "swipe", "dash"), "0 0 0")
 talents.ClassBackground.left = 350; T.scripts.OnUpdate(T)
 check("follows the window", T.point[4], 350)
 PlayerSpellsFrame.strata, PlayerSpellsFrame.level = "DIALOG", 40; T.scripts.OnUpdate(T)
