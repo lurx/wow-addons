@@ -83,6 +83,18 @@ function ns.SkillState(skill, ctx)
   return out
 end
 
+-- Training points the pet has spent on a branch. A rank's cost covers the ranks below it.
+function ns.BranchPoints(branch, ctx)
+  local spent = 0
+  if not ctx.mine then return spent end
+  for _, cell in ipairs(branch.cells) do
+    local skill = ns.SKILLS[cell[1]]
+    local rank = skill.ranks[ctx.petRank(cell[1])]
+    if rank then spent = spent + rank.cost end
+  end
+  return spent
+end
+
 -- A sentence for a rank's state. good: true green, false red, nil neutral.
 function ns.Explain(skill, rank, state, ctx)
   if state == "has" then return "Your pet has this rank.", nil end

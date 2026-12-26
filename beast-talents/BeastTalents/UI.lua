@@ -3,28 +3,43 @@ local ADDON, ns = ...
 -- The tree window. In Beast Training it lies over Blizzard's window, which stays
 -- open but see-through underneath, because the real clicks have to land there.
 -- Opened with /beast it's a plain window for browsing.
+--
+-- It comes in two looks, each a window of its own that is built when first
+-- needed: Blizzard's Talents window, and EllesmereUI (see Options.lua).
+-- EllesmereUI's skin can't be taken off a frame again, so switching looks swaps
+-- one window for the other instead of repainting.
 
-local WIDTH = 520
-local EDGE = 12
-local HEAD, FOOT = 92, 30          -- above the tree (portrait, dropdown, points) and below the details
-local GUTTER = 48                  -- "Level 12" labels on the left
-local CELL, TIER_H, TILE = 74, 58, 42
-local CARD_HEAD = 28
-local DETAIL_H = 132
-local CHIP = 24
+local WIDTH = 560
+local EDGE = 8
+local HEAD = 82                    -- title bar, then family dropdown and points
+local GUTTER = 48                  -- "Level 12" labels, inside the first branch
+local BRANCH_HEAD = 76
+local CELL, TIER_H, TILE, CHIP = 62, 58, 40, 24
+local DETAIL_H, BAR_H, FOOT = 104, 34, 24
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastCall"
 
+-- Blizzard's own talent square, one frame per state.
+local SQUARE = {
+  maxed = "talents-node-square-yellow", has = "talents-node-square-yellow", ok = "talents-node-square-green",
+  off = "talents-node-square-gray", locked = "talents-node-square-locked",
+}
 local COLORS = {
-  maxed = { 1, 0.82, 0 }, ok = { 0.2, 0.9, 0.2 }, has = { 0.75, 0.62, 0.2 }, off = { 0.35, 0.35, 0.35 },
+  maxed = { 1, 0.82, 0 }, has = { 1, 0.82, 0 }, ok = { 0.1, 1, 0.1 }, off = { 0.5, 0.5, 0.5 }, locked = { 0.5, 0.5, 0.5 },
 }
 
-local P                            -- the window, built on first use
-local tiles, tierLabels, cards, chips = {}, {}, {}, {}
-local family, pick                 -- shown family; pick = { key, rank, byPlayer }
+local windows = {}                 -- [look] = { frame, tiles, tierLabels, cards, chips, fonts, eui }
+local W                            -- the look in use, one of the above
+local P                            -- its frame; nil until first opened
+local eui                          -- EllesmereUI's skin functions when W wears its look
+local tiles, tierLabels, cards, chips
+local family, pick                 -- shown family; pick = { key, rank, byPlayer, auto }
 local ctx
 local mode                         -- "trainer", "browse" or nil (closed)
 local beside = false               -- trainer mode: Blizzard's list is visible next to the tree
 local reopen                       -- mode to go back to after combat
+local swapping = false             -- one look is being swapped for the other
+
+local function Name(name) return eui and name .. "EUI" or name end
 
 local function FromTemplate(kind, name, parent, template)
   local ok, frame = pcall(CreateFrame, kind, name, parent, template)
@@ -34,7 +49,24 @@ end
 local function Text(parent, font, justify)
   local fs = parent:CreateFontString(nil, "ARTWORK", font or "GameFontHighlightSmall")
   fs:SetJustifyH(justify or "LEFT")
+  if eui then
+    eui.Font(fs)
+    W.fonts[#W.fonts + 1] = fs
+  end
   return fs
+end
+
+local function AtlasInfo(atlas)
+  return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+end
+
+-- Shows an atlas at its own size times scale. Leaves the size alone without one.
+local function Atlas(texture, atlas, scale)
+  local info = AtlasInfo(atlas)
+  if not info then return nil end
+  texture:SetAtlas(atlas)
+  if scale then texture:SetSize(info.width * scale, info.height * scale) end
+  return info
 end
 
 local function Border(frame, size)
@@ -45,9 +77,15 @@ local function Border(frame, size)
     if i <= 2 then t:SetHeight(size) else t:SetWidth(size) end
     b[i] = t
   end
-  function frame:SetBorder(c, alpha)
-    for _, t in ipairs(b) do t:SetColorTexture(c[1], c[2], c[3], alpha or 1) end
+  function frame:SetBorder(r, g, b2, alpha)
+    for _, t in ipairs(b) do t:SetColorTexture(r, g, b2, alpha or 1) end
   end
+end
+
+local function SkinButton(button)
+  if not eui then return end
+  eui.Button(button)
+  eui.StateButtonLabel(button)
 end
 
 ---------------------------------------------------------------------------
@@ -126,66 +164,167 @@ local function TileTooltip(self)
   GameTooltip:Show()
 end
 
-local function CreateTile(i)
-  local b = SecureClicker("BeastTalentsTile" .. i, P)
-  b:SetSize(TILE, TILE)
-  b.icon = b:CreateTexture(nil, "ARTWORK")
-  b.icon:SetPoint("TOPLEFT", 2, -2)
-  b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b.bg = b:CreateTexture(nil, "BACKGROUND")
-  b.bg:SetAllPoints()
-  b.bg:SetColorTexture(0, 0, 0, 1)
-  Border(b, 2)
-  local hl = b:CreateTexture(nil, "HIGHLIGHT")
-  hl:SetAllPoints(b.icon)
-  hl:SetColorTexture(1, 1, 1, 0.18)
-  b.sel = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-  b.sel:SetPoint("TOPLEFT", -3, 3)
-  b.sel:SetPoint("BOTTOMRIGHT", 3, -3)
-  b.sel:SetColorTexture(1, 1, 1, 0.75)
-  -- Rank counter, like a talent's.
-  b.countBg = b:CreateTexture(nil, "OVERLAY", nil, 1)
-  b.countBg:SetColorTexture(0, 0, 0, 0.85)
-  b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  b.count:SetDrawLayer("OVERLAY", 2)
-  b.count:SetPoint("BOTTOMRIGHT", 4, -5)
-  b.countBg:SetPoint("TOPLEFT", b.count, -3, 2)
-  b.countBg:SetPoint("BOTTOMRIGHT", b.count, 3, -2)
+-- A clickable square, for a skill or (smaller) for one of its ranks. The layers
+-- and sizes of the talent look are those of Blizzard's own talent buttons.
+local function CreateSquare(name, parent, size)
+  local b = SecureClicker(Name(name), parent)
+  b:SetSize(size, size)
+  b.icon = b:CreateTexture(nil, "BORDER")
+  b.dim = b:CreateTexture(nil, "BORDER", nil, 1)
+  b.dim:SetAllPoints(b.icon)
+  b.dim:SetColorTexture(0, 0, 0, 1)
+  b.sel = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+  if eui then
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    Border(b, 1)
+    b.sel:SetPoint("TOPLEFT", -2, 2)
+    b.sel:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.sel:SetColorTexture(1, 1, 1, 0.9)
+    local hover = b:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints(b.icon)
+    hover:SetColorTexture(1, 1, 1, 0.15)
+  else
+    b.scale = size / 40
+    b.icon:SetPoint("CENTER")
+    b.icon:SetSize(36 * b.scale, 36 * b.scale)
+    local mask = b:CreateMaskTexture()
+    mask:SetAllPoints(b.icon)
+    if AtlasInfo("UI-Frame-IconMask") then
+      mask:SetAtlas("UI-Frame-IconMask")
+      b.dim:AddMaskTexture(mask)
+    end
+    local shadow = b:CreateTexture(nil, "BACKGROUND")
+    shadow:SetPoint("CENTER")
+    Atlas(shadow, "talents-node-square-shadow", b.scale)
+    b.frame = b:CreateTexture(nil, "ARTWORK")
+    b.frame:SetPoint("CENTER")
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hover:SetPoint("CENTER")
+    b.hover:SetBlendMode("ADD")
+    -- Blizzard's glow is green, which here already means "can be trained".
+    b.sel:SetPoint("CENTER")
+    b.sel:SetSize(62 * b.scale, 62 * b.scale)
+    Atlas(b.sel, "talents-node-square-greenglow")
+    b.sel:SetDesaturated(true)
+    b.sel:SetBlendMode("ADD")
+  end
   b:SetScript("PreClick", PrepareSelect)
   b:SetScript("PostClick", function() ns.Refresh() end)
   b:SetScript("OnEnter", TileTooltip)
   b:SetScript("OnLeave", GameTooltip_Hide)
+  return b
+end
+
+-- state: maxed, has, ok, off (not now) or locked (not learned, or level too low).
+local function PaintSquare(b, state, selected)
+  local gray = state == "off" or state == "locked"
+  b.icon:SetDesaturated(gray)
+  b.dim:SetShown(gray)
+  b.dim:SetAlpha(state == "locked" and 0.7 or 0.25)
+  b.sel:SetShown(selected)
+  if eui then
+    if state == "ok" then b:SetBorder(eui.GetAccentColor())
+    elseif gray then b:SetBorder(1, 1, 1, 0.15)
+    else b:SetBorder(1, 0.82, 0, state == "maxed" and 1 or 0.55) end
+  elseif b.state ~= state then
+    b.state = state
+    Atlas(b.frame, SQUARE[state], b.scale)
+    Atlas(b.hover, SQUARE[state], b.scale)
+    b.hover:SetAlpha(gray and 0.4 or 0.6)
+  end
+end
+
+local function CreateTile(i)
+  local b = CreateSquare("BeastTalentsTile" .. i, P, TILE)
+  b.count = b:CreateFontString(nil, "OVERLAY", eui and "GameFontHighlightSmall" or "SystemFont16_Shadow_ThickOutline")
+  if eui then
+    -- "2/7" on a dark strip along the bottom.
+    b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+    eui.Font(b.count)
+    W.fonts[#W.fonts + 1] = b.count
+    local strip = b:CreateTexture(nil, "ARTWORK")
+    strip:SetPoint("BOTTOMLEFT", 1, 1)
+    strip:SetPoint("BOTTOMRIGHT", -1, 1)
+    strip:SetHeight(13)
+    strip:SetColorTexture(0, 0, 0, 0.7)
+  else
+    b.count:SetPoint("BOTTOMRIGHT", -5, 4)
+  end
   return b
 end
 
 local function CreateChip(i, parent)
-  local b = SecureClicker("BeastTalentsRank" .. i, parent)
-  b:SetSize(CHIP, CHIP)
-  b.bg = b:CreateTexture(nil, "BACKGROUND")
-  b.bg:SetAllPoints()
-  Border(b, 1)
+  local b = CreateSquare("BeastTalentsRank" .. i, parent, CHIP)
+  b.icon:SetColorTexture(eui and 0.06 or 0, eui and 0.06 or 0, eui and 0.07 or 0, 1)
   b.label = Text(b, "GameFontHighlightSmall", "CENTER")
   b.label:SetPoint("CENTER")
   b.label:SetText(i)
-  b:SetScript("PreClick", PrepareSelect)
-  b:SetScript("PostClick", function() ns.Refresh() end)
-  b:SetScript("OnEnter", TileTooltip)
-  b:SetScript("OnLeave", GameTooltip_Hide)
   return b
 end
 
+-- One branch of the tree. Talent look: its slice of the hunter talent painting,
+-- with the round icon, points box, name and glowing line of a talent tree.
 local function CreateCard()
-  local c = CreateFrame("Frame", nil, P, "BackdropTemplate")
-  c:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-  })
-  c:SetBackdropColor(0.05, 0.05, 0.06, 0.9)
-  c:SetBackdropBorderColor(0.4, 0.4, 0.4)
-  c.title = Text(c, "GameFontNormal")
-  c.title:SetPoint("TOPLEFT", 12, -10)
+  local c = CreateFrame("Frame", nil, P)
+  if eui then
+    eui.Panel(c, { inset = true })
+    c.title = Text(c, "GameFontNormal")
+    c.title:SetPoint("TOPLEFT", 50, -20)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(28, 28)
+    c.icon:SetPoint("TOPLEFT", 14, -14)
+    c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    c.points = Text(c, "GameFontHighlightSmall", "RIGHT")
+    c.points:SetPoint("TOPRIGHT", -14, -22)
+    c.line = c:CreateTexture(nil, "ARTWORK")
+    c.line:SetHeight(1)
+    c.line:SetPoint("TOPLEFT", 14, -52)
+    c.line:SetPoint("TOPRIGHT", -14, -52)
+    return c
+  end
+  c.art = c:CreateTexture(nil, "BACKGROUND")
+  c.art:SetAllPoints()
+  c.icon = c:CreateTexture(nil, "BORDER")
+  c.icon:SetSize(36, 36)
+  local mask = c:CreateMaskTexture()
+  mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetSize(40, 40)
+  mask:SetPoint("CENTER", c.icon)
+  c.icon:AddMaskTexture(mask)
+  local ring = c:CreateTexture(nil, "ARTWORK")
+  ring:SetPoint("CENTER", c.icon)
+  Atlas(ring, "Talents-Main-Ring-c60", 1)
+  local box = c:CreateTexture(nil, "ARTWORK", nil, 1)
+  box:SetPoint("CENTER", c.icon, 17, -15)
+  Atlas(box, "talents-main-ring-box-c60", 1)
+  c.points = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  c.points:SetPoint("CENTER", box)
+  c.title = c:CreateFontString(nil, "OVERLAY", "GameFontWhiteLarge")
+  c.title:SetPoint("LEFT", c.icon, "RIGHT", 15, 0)
+  c.line = c:CreateTexture(nil, "ARTWORK")
+  c.line:SetPoint("BOTTOM", c, "TOP", 0, -BRANCH_HEAD + 4)
   return c
+end
+
+-- Gives branch i of n its own part of the painting, cropped to the branch's shape
+-- so the picture isn't squeezed.
+local function PaintBranch(c, i, n, width, height)
+  local info = AtlasInfo("talent-background-hunter")
+  local file = info and (info.file or info.filename)
+  if file then
+    local part = math.min(width / height / 2.06, 1 / 3)
+    local mid = n > 1 and 1 / 6 + (i - 1) / (n - 1) * 2 / 3 or 1 / 6
+    local span = info.rightTexCoord - info.leftTexCoord
+    c.art:SetTexture(file)
+    c.art:SetTexCoord(info.leftTexCoord + (mid - part / 2) * span, info.leftTexCoord + (mid + part / 2) * span,
+      info.topTexCoord, info.bottomTexCoord)
+  else
+    c.art:SetColorTexture(0.05, 0.05, 0.08, 1)
+  end
+  local line = Atlas(c.line, "Talents-small-divider-c60", 1)
+  if line then c.line:SetWidth(math.min(line.width, width - 8)) end
 end
 
 -- Ko-fi link. The game can't open a browser, so it's shown ready to copy.
@@ -206,7 +345,7 @@ StaticPopupDialogs["BEASTTALENTS_COPY_LINK"] = {
 
 local function BuildFooter()
   local credit = Text(P, nil, "RIGHT")
-  credit:SetPoint("BOTTOMRIGHT", -EDGE - 4, 10)
+  credit:SetPoint("BOTTOMRIGHT", -EDGE - 6, 9)
   credit:SetTextColor(0.55, 0.55, 0.55)
   local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
   credit:SetText("v" .. (version or "?") .. "  ·  Created by Lurx")
@@ -217,55 +356,76 @@ local function BuildFooter()
   support.text:SetText("|TInterface\\Icons\\INV_Drink_04:14|t Support on Ko-fi")
   support.text:SetTextColor(0.4, 0.75, 1)
   support:SetSize(support.text:GetStringWidth() + 4, 16)
-  support:SetPoint("BOTTOMLEFT", EDGE + 4, 8)
+  support:SetPoint("BOTTOMLEFT", EDGE + 6, 7)
   support:SetScript("OnClick", function() StaticPopup_Show("BEASTTALENTS_COPY_LINK") end)
 end
 
 local function BuildDetails()
-  local d = CreateCard()
+  local d = CreateFrame("Frame", nil, P)
   d:SetHeight(DETAIL_H)
-  d:SetPoint("BOTTOMLEFT", EDGE, FOOT)
-  d:SetPoint("BOTTOMRIGHT", -EDGE, FOOT)
+  d:SetPoint("BOTTOMLEFT", EDGE, FOOT + BAR_H)
+  d:SetPoint("BOTTOMRIGHT", -EDGE, FOOT + BAR_H)
+  if eui then eui.Panel(d, { inset = true }) end
   P.detail = d
-  d.info = Text(d)
-  d.info:SetPoint("TOPRIGHT", -12, -12)
-  d.info:SetJustifyH("RIGHT")
+  d.title = Text(d, "GameFontNormal")
+  d.title:SetPoint("TOPLEFT", 14, -9)
+  d.info = Text(d, nil, "RIGHT")
+  d.info:SetPoint("TOPRIGHT", -14, -10)
   for i = 1, 10 do
     chips[i] = CreateChip(i, d)
-    chips[i]:SetPoint("TOPLEFT", 12 + (i - 1) * (CHIP + 4), -30)
+    chips[i]:SetPoint("TOPLEFT", 14 + (i - 1) * (CHIP + 6), -27)
   end
   d.desc = Text(d)
-  d.desc:SetPoint("TOPLEFT", 12, -62)
-  d.desc:SetPoint("TOPRIGHT", -12, -62)
+  d.desc:SetPoint("TOPLEFT", 14, -57)
+  d.desc:SetPoint("TOPRIGHT", -14, -57)
   d.desc:SetHeight(26)
   d.desc:SetJustifyV("TOP")
   d.desc:SetTextColor(0.85, 0.8, 0.65)
   d.why = Text(d)
-  d.why:SetPoint("BOTTOMLEFT", 12, 10)
-  d.why:SetPoint("BOTTOMRIGHT", -172, 10)
-  d.why:SetHeight(26)
-  d.why:SetJustifyV("MIDDLE")
+  d.why:SetPoint("BOTTOMLEFT", 14, 6)
+  d.why:SetPoint("BOTTOMRIGHT", -14, 6)
+  d.why:SetHeight(13)
 
-  d.train = SecureClicker("BeastTalentsTrain", d, "UIPanelButtonTemplate")
-  d.train:SetSize(150, 24)
-  d.train:SetPoint("BOTTOMRIGHT", -12, 11)
+  -- The bar below, with the main button in the middle like Apply Changes.
+  local barY = FOOT + (BAR_H - 24) / 2
+  d.train = SecureClicker(Name("BeastTalentsTrain"), P, "UIPanelButtonTemplate")
+  d.train:SetSize(164, 24)
+  d.train:SetPoint("BOTTOM", 0, barY)
   d.train:SetText(TRAIN or "Train")
   d.train:SetScript("PreClick", PrepareTrain)
+  SkinButton(d.train)
 
   -- Browsing: opens Beast Training itself, which then turns into the tree.
-  d.open = SecureClicker("BeastTalentsOpen", d, "UIPanelButtonTemplate")
-  d.open:SetSize(150, 24)
-  d.open:SetPoint("BOTTOMRIGHT", -12, 11)
+  d.open = SecureClicker(Name("BeastTalentsOpen"), P, "UIPanelButtonTemplate")
+  d.open:SetSize(164, 24)
+  d.open:SetPoint("BOTTOM", 0, barY)
   d.open:SetText("Open Beast Training")
   d.open:SetAttribute("type", "spell")
   d.open:SetAttribute("spell", ns.SpellName(ns.BEAST_TRAINING, "Beast Training"))
+  SkinButton(d.open)
+
+  local list = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
+  list:SetSize(150, 22)
+  list:SetPoint("BOTTOMLEFT", EDGE + 6, barY + 1)
+  list:SetScript("OnClick", function()
+    if not InCombatLockdown() then ns.SetBeside(not beside); ns.Refresh() end
+  end)
+  SkinButton(list)
+  P.list = list
+
+  local options = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
+  options:SetSize(90, 22)
+  options:SetPoint("BOTTOMRIGHT", -EDGE - 6, barY + 1)
+  options:SetText("Options")
+  options:SetScript("OnClick", function() ns.OpenOptions() end)
+  SkinButton(options)
 end
 
 local function BuildDropdown()
   local dd = FromTemplate("DropdownButton", nil, P, "WowStyle1DropdownTemplate")
   if not (dd and dd.SetupMenu) then return end
   dd:SetWidth(170)
-  dd:SetPoint("TOPLEFT", 68, -34)
+  dd:SetPoint("TOPLEFT", eui and EDGE + 6 or 70, -29)
   dd:SetupMenu(function(_, root)
     if root.SetScrollMode then root:SetScrollMode(420) end
     for _, f in ipairs(ns.FAMILIES) do
@@ -275,22 +435,68 @@ local function BuildDropdown()
       if not f.tree then item:SetEnabled(false) end
     end
   end)
+  if eui then eui.Dropdown(dd) end
   P.dropdown = dd
 end
 
+-- The dark strip, painting frame and dividers of Blizzard's Talents window.
+local function BuildTalentArt()
+  local back = P:CreateTexture(nil, "BACKGROUND", nil, 1)
+  back:SetPoint("TOPLEFT", 4, -22)
+  back:SetPoint("BOTTOMRIGHT", -4, 4)
+  if not Atlas(back, "Talents-Background-c60") then back:SetColorTexture(0.06, 0.05, 0.05, 1) end
+  -- Above the branches (their own frames), below the squares.
+  local over = CreateFrame("Frame", nil, P)
+  over:SetPoint("TOPLEFT", EDGE - 2, -HEAD + 2)
+  over:SetPoint("BOTTOMRIGHT", -EDGE + 2, FOOT + BAR_H + DETAIL_H - 2)
+  over:SetFrameLevel(P:GetFrameLevel() + 4)
+  local rim = over:CreateTexture(nil, "ARTWORK")
+  rim:SetAllPoints()
+  Atlas(rim, "Talents-inner-frame-c60")
+  for _, side in ipairs({ "left", "right" }) do
+    local t = over:CreateTexture(nil, "ARTWORK", nil, 1)
+    local info = Atlas(t, "Talents-divider-" .. side .. "-c60", 1)
+    if info then t:SetWidth(math.min(info.width, WIDTH / 2 - EDGE)) end
+    t:SetPoint(side == "left" and "RIGHT" or "LEFT", over, "TOP")
+  end
+  P.split = over:CreateTexture(nil, "ARTWORK")
+  Atlas(P.split, "Talents-divider-vertical-c60", 1)
+end
+
+local function BuildPoints()
+  P.points = P:CreateFontString(nil, "ARTWORK", eui and "GameFontNormalLarge" or "Game32Font_Shadow2")
+  P.pointsLabel = Text(P, eui and "GameFontHighlight" or "SystemFont_Shadow_Med1", "RIGHT")
+  if eui then
+    eui.Font(P.points)
+    W.fonts[#W.fonts + 1] = P.points
+    P.points:SetPoint("TOPRIGHT", -EDGE - 8, -33)
+    P.pointsLabel:SetPoint("RIGHT", P.points, "LEFT", -8, 0)
+  else
+    P.pointsBox = CreateFrame("Frame", nil, P)
+    P.pointsBox:SetSize(48, 36)
+    P.pointsBox:SetPoint("TOPRIGHT", -EDGE - 10, -29)
+    local box = P.pointsBox:CreateTexture(nil, "ARTWORK")
+    box:SetPoint("RIGHT", 4, 0)
+    Atlas(box, "Talents-Square-Box-c60", 1)
+    P.points:SetParent(P.pointsBox)
+    P.points:SetDrawLayer("OVERLAY")
+    P.points:SetPoint("CENTER")
+    P.pointsLabel:SetPoint("RIGHT", P.pointsBox, "LEFT", -8, 0)
+  end
+  P.sub = Text(P)
+  P.sub:SetPoint("TOPLEFT", eui and EDGE + 8 or 72, -57)
+  P.sub:SetTextColor(0.7, 0.7, 0.7)
+end
+
 local function Build()
-  P = FromTemplate("Frame", "BeastTalentsFrame", UIParent, "PortraitFrameTemplate")
+  P = not eui and FromTemplate("Frame", Name("BeastTalentsFrame"), UIParent, "PortraitFrameTemplate") or nil
   if P then
     P.titleText = P.TitleContainer and P.TitleContainer.TitleText or P.TitleText
     P.portraitIcon = P.PortraitContainer and P.PortraitContainer.portrait or P.portrait
   else
-    P = CreateFrame("Frame", "BeastTalentsFrame", UIParent, "BasicFrameTemplate")
-    P.titleText = P.TitleText
+    P = CreateFrame("Frame", Name("BeastTalentsFrame"), UIParent)
   end
-  if not P.titleText then
-    P.titleText = Text(P, "GameFontNormal", "CENTER")
-    P.titleText:SetPoint("TOP", 0, -6)
-  end
+  W.frame = P
   if P.CloseButton then P.CloseButton:Hide() end
   P:SetWidth(WIDTH)
   -- Above every part of Blizzard's trainer window (its list is HIGH).
@@ -305,10 +511,15 @@ local function Build()
   end)
   P:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
   P:Hide()
-  P:SetScript("OnHide", function() ns.OnWindowHidden() end)
+  P:SetScript("OnHide", function() if not swapping then ns.OnWindowHidden() end end)
+  if eui then eui.Shell(P) else BuildTalentArt() end
+  if not P.titleText then
+    P.titleText = Text(P, "GameFontNormal", "CENTER")
+    P.titleText:SetPoint("TOP", 0, -7)
+  end
 
   -- Our own X: in Beast Training it presses Blizzard's X, so the game closes it.
-  local x = SecureClicker("BeastTalentsClose", P, "UIPanelCloseButtonNoScripts")
+  local x = SecureClicker(Name("BeastTalentsClose"), P, "UIPanelCloseButtonNoScripts")
   x:SetPoint("TOPRIGHT", 0, 0)
   x:SetFrameLevel(520)
   x:SetScript("PreClick", function(self)
@@ -316,75 +527,100 @@ local function Build()
     self:SetAttribute("clickbutton", mode == "trainer" and ClassTrainerFrame.CloseButton or nil)
   end)
   x:SetScript("PostClick", function() ns.CloseTree() end)
+  if eui then eui.CloseButton(x) end
 
-  P.points = Text(P, "GameFontNormal", "RIGHT")
-  P.points:SetPoint("TOPRIGHT", -EDGE - 4, -34)
-  P.sub = Text(P, nil, "RIGHT")
-  P.sub:SetPoint("TOPRIGHT", -EDGE - 4, -52)
-  P.sub:SetTextColor(0.7, 0.7, 0.7)
-
-  local list = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
-  list:SetSize(150, 20)
-  list:SetPoint("TOPRIGHT", -EDGE, -68)
-  list:SetScript("OnClick", function()
-    if not InCombatLockdown() then ns.SetBeside(not beside); ns.Refresh() end
-  end)
-  P.list = list
-
+  BuildPoints()
   BuildDropdown()
   BuildDetails()
   BuildFooter()
-  tinsert(UISpecialFrames, "BeastTalentsFrame") -- Escape closes it
+  tinsert(UISpecialFrames, Name("BeastTalentsFrame")) -- Escape closes it
 end
 
--- Lays out one family's tree: a card per branch, a row per tier.
+-- Makes the look from the options the current one, building it if it's new.
+local function UseLook()
+  local skin = ns.UseEUI() and ns.eui or nil
+  local look = skin and "eui" or "talents"
+  if W and W == windows[look] then return end
+  eui = skin
+  local new = windows[look]
+  W = new or { tiles = {}, tierLabels = {}, cards = {}, chips = {}, fonts = {}, eui = skin }
+  windows[look] = W
+  tiles, tierLabels, cards, chips = W.tiles, W.tierLabels, W.cards, W.chips
+  P = W.frame
+  if not new then Build() end
+end
+
+-- Lays out one family's tree: a card per branch, a row per tier. The first card
+-- is wider, for the level labels.
 local function Layout()
   local tree = family.tree
-  local rows = #tree.tiers
-  local top = -HEAD
-  local x, n = EDGE + GUTTER, 0
-  local cardW = (WIDTH - 2 * EDGE - GUTTER - (#tree.branches - 1) * 6) / #tree.branches
-  local cardH = CARD_HEAD + rows * TIER_H + 6
+  local rows, count = #tree.tiers, #tree.branches
+  local n, x = 0, EDGE
+  local gap = eui and 6 or 0
+  local plainW = (WIDTH - 2 * EDGE - GUTTER - (count - 1) * gap) / count
+  local cardH = BRANCH_HEAD + rows * TIER_H + 8
   for i, branch in ipairs(tree.branches) do
     local card = cards[i] or CreateCard()
     cards[i] = card
+    local gutter = i == 1 and GUTTER or 0
+    local cardW = plainW + gutter
+    card.branch = branch
     card:SetSize(cardW, cardH)
     card:ClearAllPoints()
-    card:SetPoint("TOPLEFT", x + (i - 1) * (cardW + 6), top)
+    card:SetPoint("TOPLEFT", x, -HEAD)
     card.title:SetText(branch.title)
+    card.icon:SetTexture(branch.icon)
+    if not eui then
+      card.icon:ClearAllPoints()
+      card.icon:SetPoint("CENTER", card, "TOPLEFT", cardW / 2 - 55, -36)
+      PaintBranch(card, i, count, cardW, cardH)
+    end
     card:Show()
     local columns = 1
     for _, cell in ipairs(branch.cells) do columns = math.max(columns, cell[3]) end
-    local left = (cardW - columns * CELL) / 2
+    local left = gutter + (plainW - columns * CELL) / 2
     for _, cell in ipairs(branch.cells) do
       n = n + 1
       local tile = tiles[n] or CreateTile(n)
       tiles[n] = tile
       tile.key = cell[1]
-      tile:SetFrameLevel(card:GetFrameLevel() + 5)
+      tile:SetFrameLevel(P:GetFrameLevel() + 8)
       tile:ClearAllPoints()
       tile:SetPoint("TOPLEFT", card, "TOPLEFT",
-        left + (cell[3] - 1) * CELL + (CELL - TILE) / 2, -CARD_HEAD - (cell[2] - 1) * TIER_H - (TIER_H - TILE) / 2)
+        left + (cell[3] - 1) * CELL + (CELL - TILE) / 2, -BRANCH_HEAD - (cell[2] - 1) * TIER_H - (TIER_H - TILE) / 2)
       tile:Show()
     end
+    x = x + cardW + gap
+    if P.split and i == 1 then
+      P.split:SetPoint("TOP", P, "TOPLEFT", x, -HEAD)
+      P.split:SetHeight(cardH)
+      P.split:SetShown(count > 1)
+    end
   end
-  for i = #tree.branches + 1, #cards do cards[i]:Hide() end
+  for i = count + 1, #cards do cards[i].branch = nil; cards[i]:Hide() end
   for i = n + 1, #tiles do tiles[i].key = nil; tiles[i]:Hide() end
   for i, level in ipairs(tree.tiers) do
-    local fs = tierLabels[i] or Text(P, nil, "CENTER")
+    local fs = tierLabels[i] or Text(cards[1], nil, "CENTER")
     tierLabels[i] = fs
     fs:ClearAllPoints()
-    fs:SetPoint("CENTER", P, "TOPLEFT", EDGE + GUTTER / 2, top - CARD_HEAD - (i - 0.5) * TIER_H)
+    fs:SetPoint("CENTER", cards[1], "TOPLEFT", GUTTER / 2 + 6, -BRANCH_HEAD - (i - 0.5) * TIER_H)
     fs:SetText(level and ("Level\n" .. level) or "")
     fs:Show()
   end
   for i = rows + 1, #tierLabels do tierLabels[i]:Hide() end
-  P:SetHeight(HEAD + cardH + 6 + DETAIL_H + FOOT)
+  P:SetHeight(HEAD + cardH + gap + DETAIL_H + BAR_H + FOOT)
 end
 
 ---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
+
+-- Not learned or too low a level is locked, like a talent row you can't reach yet.
+local function LookOf(state, why)
+  if state == "off" and (why == "unlearned" or why == "level") then return "locked" end
+  return state
+end
+
 local function RefreshTiles()
   for _, tile in ipairs(tiles) do
     if tile.key then
@@ -392,18 +628,26 @@ local function RefreshTiles()
       local s = ns.SkillState(skill, ctx)
       tile.pick = { key = tile.key, rank = s.rank }
       tile.icon:SetTexture(skill.icon)
-      tile.icon:SetDesaturated(s.state == "off")
-      tile.icon:SetAlpha(s.state == "off" and 0.45 or 1)
+      PaintSquare(tile, LookOf(s.state, s.why), pick ~= nil and pick.key == tile.key)
+      -- Talents only show a number once points are in.
+      tile.count:SetText(eui and (s.have .. "/" .. s.max) or s.have > 0 and s.have or "")
       local c = COLORS[s.state]
-      tile:SetBorder(c)
-      tile.count:SetText(s.have .. "/" .. s.max)
-      tile.count:SetTextColor(c[1], c[2], c[3])
-      if s.state == "off" then tile.count:SetTextColor(0.6, 0.6, 0.6) end
-      tile.sel:SetShown(pick ~= nil and pick.key == tile.key)
+      if eui and s.state == "ok" then tile.count:SetTextColor(eui.GetAccentColor())
+      else tile.count:SetTextColor(c[1], c[2], c[3]) end
       -- Keep the rank the player picked with the chips, instead of the default.
       if pick and pick.byPlayer and pick.key == tile.key and s.state == "ok"
         and ns.RankState(skill, pick.rank, ctx) == "ok" then
         tile.pick.rank = pick.rank
+      end
+    end
+  end
+  for _, card in ipairs(cards) do
+    if card.branch then
+      local spent = ns.BranchPoints(card.branch, ctx)
+      card.points:SetText(eui and (spent .. " points") or spent)
+      if eui then
+        local r, g, b = eui.GetAccentColor()
+        card.line:SetColorTexture(r, g, b, 0.6)
       end
     end
   end
@@ -417,31 +661,22 @@ local function RefreshDetails()
     chip:SetShown(r ~= nil)
     if r then
       local state = ns.RankState(skill, i, ctx)
-      local c = state == "has" and COLORS.maxed or state == "ok" and COLORS.ok or COLORS.off
+      local lit = state == "has" or state == "ok"
       chip.pick = { key = skill.key, rank = i }
-      chip.bg:SetColorTexture(c[1] * 0.3, c[2] * 0.3, c[3] * 0.3, 1)
-      chip:SetBorder(i == pick.rank and { 1, 1, 1 } or c)
-      if state == "has" or state == "ok" then chip.label:SetTextColor(1, 1, 1)
-      else chip.label:SetTextColor(0.55, 0.55, 0.55) end
+      PaintSquare(chip, lit and state or "off", i == pick.rank)
+      if lit then chip.label:SetTextColor(1, 1, 1) else chip.label:SetTextColor(0.55, 0.55, 0.55) end
     end
   end
 
   local training = mode == "trainer"
   d.train:SetShown(training)
   d.open:SetShown(not training and ns.HasPet() and family == ns.PetFamily())
-  if not skill then
-    d.title:SetText("Pick a skill")
-    d.info:SetText("")
-    d.desc:SetText("Each square is a skill, with your pet's rank and the highest rank.")
-    d.why:SetText("")
-    d.train:Disable()
-    return
-  end
+  if not skill then return end
 
   local rank = pick.rank
   local state = ns.RankState(skill, rank, ctx)
   local cost, unsure = ns.RankCost(skill, rank, ctx)
-  d.title:SetText(ns.SkillName(skill) .. "  |cffffffffRank " .. rank .. "|r")
+  d.title:SetText(ns.SkillName(skill) .. "  |cffffffffRank " .. rank .. " of " .. #skill.ranks .. "|r")
   d.info:SetText("Pet level " .. ns.RankLevel(skill, rank, ctx)
     .. (state == "has" and "" or ("  ·  " .. (unsure and "about " or "") .. cost .. " points")))
   local desc = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(skill.ranks[rank].spell)
@@ -456,7 +691,7 @@ local function RefreshDetails()
       if not ns.RowButton(row.index) then
         text, good = "Scroll to this rank in Blizzard's list on the left, then click its square again.", nil
       else
-        text, good = "Click the square again to select it.", nil
+        text, good = "Click its square to select it.", nil
       end
     end
   end
@@ -467,26 +702,40 @@ local function RefreshDetails()
   d.train:SetEnabled(ready)
 end
 
+-- Until the player picks something, show what Blizzard's window has selected, or
+-- else the first skill that can be trained.
+local function DefaultPick()
+  if pick and not pick.auto then return end
+  local s = mode == "trainer" and ns.BlizzardSelection(ctx)
+  if s then pick = { key = s.key, rank = s.rank } return end
+  for _, tile in ipairs(tiles) do
+    if tile.key then
+      local state = ns.SkillState(ns.SKILLS[tile.key], ctx)
+      if state.state == "ok" then pick = { key = tile.key, rank = state.rank, auto = true } return end
+    end
+  end
+  local key = tiles[1].key
+  pick = { key = key, rank = ns.SkillState(ns.SKILLS[key], ctx).rank, auto = true }
+end
+
 function ns.Refresh()
   if not (P and P:IsShown()) or InCombatLockdown() then return end
   ctx = ns.ReadContext(family)
-  if mode == "trainer" and not pick then
-    -- Blizzard selects the first trainable rank by itself when it opens.
-    local s = ns.BlizzardSelection(ctx)
-    if s then pick = { key = s.key, rank = s.rank } end
-  end
+  DefaultPick()
   RefreshTiles()
   RefreshDetails()
 
+  P.pointsLabel:SetText(ctx.mine and ctx.free and "Training points" or "")
+  P.points:SetText(ctx.mine and ctx.free or "")
+  if P.pointsBox then P.pointsBox:SetShown(ctx.mine and ctx.free ~= nil) end
   if ctx.mine then
     P.titleText:SetText("Beast Talents: " .. (UnitName("pet") or family.name))
-    P.points:SetText(ctx.free and ("Training points: |cffffffff" .. ctx.free .. "|r") or "")
     P.sub:SetText("Level " .. (ctx.level or "?") .. " " .. family.name
       .. (ctx.total and (", " .. ctx.total .. " points in total") or ""))
   else
     P.titleText:SetText("Beast Talents")
-    P.points:SetText("Browsing")
-    P.sub:SetText(ns.HasPet() and "Your pet is from another family" or ("Call a " .. family.name:lower() .. " to see its ranks"))
+    P.sub:SetText(ns.HasPet() and "Browsing. Your pet is from another family."
+      or ("Browsing. Call a " .. family.name:lower() .. " to see its ranks."))
   end
   P.list:SetShown(mode == "trainer")
   P.list:SetText(beside and "Hide Blizzard's list" or "Show Blizzard's list")
@@ -527,7 +776,7 @@ function ns.SetBeside(on)
 end
 
 local function Open(newMode, f)
-  if not P then Build() end
+  UseLook()
   mode, pick, P.x, P.y = newMode, nil, nil, nil
   local icon = f.icon or ICON
   if P.portraitIcon then
@@ -562,6 +811,32 @@ function ns.OpenBrowser()
   Open("browse", f and f.tree and f or ns.familyById[4])
   P:ClearAllPoints()
   P:SetPoint("CENTER")
+  ns.Refresh()
+end
+
+-- The look was changed in the options (or EllesmereUI changed its colours). An
+-- open tree is swapped on the spot; a closed one picks its look when it opens.
+function ns.ApplyLook()
+  if not mode or InCombatLockdown() then return end
+  local old, wasMode, wasFamily, wasPick, wasBeside = P, mode, family, pick, beside
+  UseLook()
+  if P == old then
+    for _, fs in ipairs(W.fonts) do if eui then eui.Font(fs) end end
+    ns.Refresh()
+    return
+  end
+  local left, top = old:GetLeft(), old:GetTop()
+  swapping = true
+  old:Hide()
+  swapping = false
+  Open(wasMode, wasFamily)
+  pick = wasPick
+  if wasMode == "trainer" then
+    ns.SetBeside(wasBeside)
+  else
+    P:ClearAllPoints()
+    if left and top then P:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top) else P:SetPoint("CENTER") end
+  end
   ns.Refresh()
 end
 

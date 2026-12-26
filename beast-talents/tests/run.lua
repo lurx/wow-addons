@@ -1,4 +1,5 @@
--- Runs the addon against a small stand-in for the game: lua5.1 tests/run.lua
+-- Runs the addon against a small stand-in for the game: lua5.1 tests/run.lua,
+-- with 120107 for Retail, or 16001 eui for Forever with EllesmereUI
 -- (from beast-talents/). It checks our logic and flow, not the real client.
 local realPrint = print
 local fails, count = 0, 0
@@ -18,6 +19,8 @@ local function new(kind, name, parent)
   return f
 end
 function Frame:CreateTexture() return new("Texture", nil, self) end
+function Frame:CreateMaskTexture() return new("MaskTexture", nil, self) end
+function Frame:SetAtlas(a) self.atlas = a end
 function Frame:CreateFontString() return new("FontString", nil, self) end
 function Frame:SetText(t) self.text = t end
 function Frame:GetText() return self.text end
@@ -99,6 +102,7 @@ function UnitCreatureFamily() return pet.family, pet.id end
 function IsPlayerSpell(id) return learned[id] == true end
 C_SpellBook = { IsSpellKnown = function(id, bank) return bank == 1 and pet.knows[id] == true end }
 C_PetInfo = { GetPetTrainingPoints = function() return pet.total, pet.used end }
+C_Texture = { GetAtlasInfo = function() return { width = 44, height = 44, file = 1, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 } end }
 C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellDescription = function() return "desc" end }
 
 -- Blizzard's window: a list of services of which only seven are scrolled into view.
@@ -136,10 +140,30 @@ ClassTrainerTrainButton.scripts.OnClick = function()
   drawRows()
 end
 
+-- The game's options, and an EllesmereUI that hands out its skin at login.
+Settings = {
+  RegisterCanvasLayoutCategory = function(page) return { page = page, GetID = function() return 1 end } end,
+  RegisterAddOnCategory = function(c) Settings.added = c end,
+  OpenToCategory = function(id) Settings.opened = id end,
+}
+local withEUI = arg and arg[2] == "eui"
+local skinCallback, looksChanged, plugin
+local skinned = {}
+if withEUI then
+  local S = setmetatable({ GetAccentColor = function() return 0, 0.8, 0.6 end, OnLooksChanged = function(fn) looksChanged = fn end },
+    { __index = function(_, k) return function(f) assert(f, k); skinned[k] = (skinned[k] or 0) + 1 end end })
+  EllesmereUI = {
+    RegisterSkin = function(_, fn) skinCallback = function() fn(S) end end,
+    RegisterPlugin = function(_, spec) plugin = spec end,
+    OpenPlugin = function() EllesmereUI.opened = true; return true end,
+    Widgets = { SectionHeader = function() return nil, 30 end, Toggle = function() return nil, 40 end },
+  }
+end
+
 -- Load -------------------------------------------------------------------
 print = function(...) printed[#printed + 1] = table.concat({ tostringall and "" or "", tostring((...)) }) end
 local ns = {}
-for _, file in ipairs({ "Data", "Logic", "Trainer", "UI", "Core" }) do
+for _, file in ipairs({ "Data", "Logic", "Trainer", "UI", "Options", "Core" }) do
   assert(loadfile("BeastTalents/" .. file .. ".lua"))("BeastTalents", ns)
 end
 
@@ -155,6 +179,61 @@ local events
 for _, f in ipairs(UIParent.kids) do if f.scripts.OnEvent then events = f end end
 local function fire(e, ...) events.scripts.OnEvent(events, e, ...); settle() end
 fire("ADDON_LOADED", "BeastTalents")
+
+-- With EllesmereUI: its look is the default, and the switch swaps the window live.
+if withEUI then
+  check("not before login", ns.UseEUI(), false)
+  skinCallback()
+  check("default look", ns.UseEUI(), true)
+  SlashCmdList.BEASTTALENTS("")
+  check("EllesmereUI window", BeastTalentsFrameEUI:IsShown(), true)
+  check("talent window not built", BeastTalentsFrame, nil)
+  check("window skinned", skinned.Shell, 1)
+  check("counter in full", BeastTalentsTile1EUI.count.text, "0/7")
+  BeastTalentsTile2EUI:Click()
+  ns.OPTIONS[2].set(false)
+  check("swapped to the talent look", BeastTalentsFrame:IsShown() and not BeastTalentsFrameEUI:IsShown(), true)
+  check("still open", ns.IsOpen(), true)
+  check("same skill picked", BeastTalentsTile2.sel.shown, true)
+  check("saved", BeastTalentsDB.eui, false)
+  ns.OpenOptions()
+  check("game options", Settings.opened, 1)
+  ns.OPTIONS[2].set(true)
+  check("and back", BeastTalentsFrameEUI:IsShown() and not BeastTalentsFrame:IsShown(), true)
+  check("built only once", skinned.Shell, 1)
+  ns.OpenOptions()
+  check("EllesmereUI options", EllesmereUI.opened, true)
+  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 120)
+  looksChanged()
+  -- Switched in combat: the open tree is hidden then, and comes back in the new look.
+  fire("PLAYER_REGEN_DISABLED"); combat = true
+  ns.OPTIONS[2].set(false)
+  check("nothing shows in combat", BeastTalentsFrameEUI:IsShown() or BeastTalentsFrame:IsShown(), false)
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  check("back in the new look", BeastTalentsFrame:IsShown() and not BeastTalentsFrameEUI:IsShown(), true)
+  -- In Beast Training Blizzard's window stays see-through through a swap.
+  SlashCmdList.BEASTTALENTS("")
+  trainerType, ClassTrainerFrame.shown = 3, true
+  fire("TRAINER_SHOW")
+  ns.OPTIONS[2].set(true)
+  check("trainer swap", BeastTalentsFrameEUI:IsShown() and ClassTrainerFrame.alpha == 0, true)
+  check("in the same place", BeastTalentsFrameEUI.point[4], 16)
+  ns.OPTIONS[1].set(false)
+  check("tree off", BeastTalentsFrameEUI:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
+  ns.OPTIONS[1].set(true)
+  check("tree on", BeastTalentsFrameEUI:IsShown() and ClassTrainerFrame.alpha == 0, true)
+  realPrint(count .. " checks, " .. fails .. " failed (Forever with EllesmereUI)")
+  os.exit(fails == 0 and 0 or 1)
+end
+check("no EllesmereUI", ns.UseEUI(), false)
+-- The options page locks itself in combat.
+local page = ns.optionsPage
+page.scripts.OnShow(page)
+check("options usable", page.kids[1].shown, true)
+page.scripts.OnEvent(page, "PLAYER_REGEN_DISABLED")
+check("options hidden in combat", page.kids[1].shown, false)
+check("options say why", page.kids[2].shown and page.kids[2].text, "Available after combat")
+page.scripts.OnEvent(page, "PLAYER_REGEN_ENABLED")
 
 -- Data ---------------------------------------------------------------------
 for key, skill in pairs(ns.SKILLS) do
@@ -186,7 +265,7 @@ pet = nil
 SlashCmdList.BEASTTALENTS("")
 check("browse opens", BeastTalentsFrame:IsShown(), true)
 check("13 bear skills", (function() local n = 0; for i = 1, 40 do local t = _G["BeastTalentsTile" .. i]; if t and t:IsShown() then n = n + 1 end end return n end)(), 13)
-check("counter without pet", tile("claw").count.text, "0/8")
+check("no number without ranks", tile("claw").count.text, "")
 check("no open button without pet", BeastTalentsOpen:IsShown(), false)
 SlashCmdList.BEASTTALENTS("")
 check("toggle closes", BeastTalentsFrame:IsShown(), false)
@@ -208,7 +287,9 @@ fire("TRAINER_SHOW")
 check("tree replaces the window", BeastTalentsFrame:IsShown(), true)
 check("Blizzard's window is see-through", ClassTrainerFrame.alpha, 0)
 check("tree sits on top of it", BeastTalentsFrame.point[4], 16)
-check("claw counter", tile("claw").count.text, "1/8")
+check("claw counter", tile("claw").count.text, 1)
+check("claw is trainable", tile("claw").frame.atlas, "talents-node-square-green")
+check("swipe is locked", tile("swipe").frame.atlas, "talents-node-square-locked")
 check("claw square goes for rank 3", tile("claw").pick.rank, 3)
 check("growl square goes for rank 3", tile("growl").pick.rank, 3)
 check("swipe is off", ns.SkillState(S.swipe, ns.ReadContext(ns.familyById[4])).why, "unlearned")
@@ -221,7 +302,7 @@ drawRows(); settle()
 check("train enabled", BeastTalentsTrain.enabled, true)
 BeastTalentsTrain:Click(); settle()
 check("trained claw 3", bought, S.claw.ranks[3].spell)
-check("claw counter after", tile("claw").count.text, "3/8")
+check("claw counter after", tile("claw").count.text, 3)
 check("train off after", BeastTalentsTrain.enabled, false)
 
 -- A rank scrolled out of view brings out Blizzard's list.

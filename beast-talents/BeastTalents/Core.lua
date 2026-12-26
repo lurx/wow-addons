@@ -39,6 +39,8 @@ SlashCmdList.BEASTTALENTS = function(msg)
     ns.db.auto = not ns.db.auto
     Print(ns.db.auto and "the tree replaces Beast Training again." or "Beast Training keeps Blizzard's window. /beast still opens the tree.")
     if not ns.db.auto then ns.CloseTree() end
+  elseif msg == "options" then
+    ns.OpenOptions()
   elseif msg == "debug" then
     Debug()
   else
@@ -70,6 +72,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     BeastTalentsCharDB = BeastTalentsCharDB or {}
     BeastTalentsCharDB.learned = BeastTalentsCharDB.learned or {}
     ns.db, ns.charDB = BeastTalentsDB, BeastTalentsCharDB
+    if ns.db.eui == nil then ns.db.eui = true end -- only matters while EllesmereUI is loaded
+    ns.StartOptions()
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.OnCombatStart()
   elseif event == "PLAYER_REGEN_ENABLED" then

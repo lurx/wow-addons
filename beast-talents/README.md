@@ -4,17 +4,24 @@ Turns the Beast Training window in WoW Forever into a talent tree for your pet. 
 
 Created by Lurx.
 
-> **In development.** This is a dev build with one family, bears. It hasn't been tested in the game yet.
+> **In development.** This is a dev build with one family, bears. The new look and the EllesmereUI look haven't been tested in the game yet, and neither has training a rank.
 
 ## How it works
 
 - Cast **Beast Training** with a bear out and the tree opens in place of Blizzard's window.
-- Each square shows your pet's rank and the highest rank, like `3/8`.
-  - **Green border:** a higher rank can be trained now.
-  - **Gold border:** your pet has ranks, and a bright gold one is maxed.
-  - **Grey:** not available. Hover to see why: you haven't learned it, your pet's level is too low, or it's short on training points.
+- Squares work like talents. The number is your pet's rank.
+  - **Green frame:** a higher rank can be trained now.
+  - **Gold frame:** your pet has ranks in it.
+  - **Grey frame:** not available now. Hover to see why. The darkest ones need a higher pet level, or you haven't learned them yet.
+- The number on each branch is the training points your pet has spent there.
 - Click a square to pick the best rank your pet can take, or pick a rank yourself from the numbers below the tree. Then press **Train**.
 - `/beast` opens the tree anywhere, to look around without training.
+
+## Looks
+
+- By default the tree looks like Blizzard's Talents window.
+- With EllesmereUI loaded, it wears EllesmereUI's look instead, with your theme, font and accent colour. Switch it off with **Use the EllesmereUI look** in the options. The change shows right away.
+- The options are under **Options** in the window, `/beast options`, Esc > Options > AddOns, and in EllesmereUI's own settings.
 
 ## Good to know
 
@@ -29,6 +36,7 @@ Created by Lurx.
 
 - `/beast` opens or closes the tree.
 - `/beast auto` switches between the tree and Blizzard's window for Beast Training.
+- `/beast options` opens the options.
 - `/beast debug` prints what the addon sees, for bug reports.
 
 ## Install

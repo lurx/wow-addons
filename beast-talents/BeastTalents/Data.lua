@@ -48,7 +48,7 @@ ns.SKILLS = {
 
 -- Passives are the same for every family, so every tree can reuse this branch.
 -- A branch cell is { skill, tier row, column }.
-local PASSIVES = { title = "Passives", cells = {
+local PASSIVES = { title = "Passives", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe", cells = {
   { "stamina", 1, 1 }, { "armor", 1, 2 },
   { "arcane", 4, 1 }, { "fire", 4, 2 }, { "frost", 4, 3 },
   { "nature", 5, 1 }, { "shadow", 5, 2 } } }
@@ -62,7 +62,7 @@ ns.FAMILIES = {
     -- The pet level where each tier row starts. false: same tier as the row above.
     tiers = { 1, 5, 12, 20, false, 30 },
     branches = {
-      { title = "Skills", cells = {
+      { title = "Skills", icon = "Interface\\Icons\\Ability_Hunter_BeastCall", cells = {
         { "growl", 1, 1 }, { "claw", 1, 2 }, { "bite", 1, 3 },
         { "cower", 2, 1 }, { "swipe", 3, 2 }, { "dash", 6, 2 } } },
       PASSIVES,
