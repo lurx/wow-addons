@@ -17,6 +17,17 @@ Created by Lurx.
 - Click a square to pick the best rank your pet can take, or pick a rank yourself from the numbers below the tree. Then press **Train**.
 - `/beast` opens the tree anywhere, to look around without training.
 
+## Where to learn a rank
+
+Claw, Bite, Cower, Swipe and Dash are learned by taming a beast that has them. For a rank you haven't learned, the addon lists the beasts that teach it, with their level, family, zone and the spot where most of them are.
+
+- In the Pet tab, pick the rank. The list is on the right, use the mouse wheel for more.
+- In the Beast Training window, hover the rank's number.
+- A red level means the beast is still too high for you to tame.
+- Beast names are in English.
+
+The list comes from [Tamed!](https://github.com/moody/Tamed) 2.3.0 by moody (MIT license, included in `Beasts.lua`). You don't need Tamed installed, but it does more: every pet family, map pins, and a finder for your level.
+
 ## The Pet tab
 
 Hunters also get a **Pet** tab in the Talents window, next to Primary and Secondary. It shows the same tree, with your pet's current ranks and points.
@@ -59,6 +70,10 @@ Copy the `BeastTalents` folder into `World of Warcraft/_forever_/Interface/AddOn
 
 Beast Talents is free. If you'd like to say thanks, you can [support me on Ko-fi](https://ko-fi.com/lurxie).
 
+## Updating the beast list
+
+From this folder, with a checkout of Tamed: `python3 -I tools/beasts.py <Tamed checkout> <version> <commit>`.
+
 ## License
 
-MIT, see [LICENSE](../LICENSE).
+MIT, see [LICENSE](../LICENSE). The beast data is © moody, also MIT.

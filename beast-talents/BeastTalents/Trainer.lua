@@ -33,6 +33,34 @@ end
 
 function ns.SkillName(skill) return ns.SpellName(skill.ranks[1].spell, skill.name) end
 
+-- The beasts that teach a rank, by level, or nil for skills a pet trainer teaches.
+-- Each is a row of Beasts.lua plus its zone's name in the player's language. A
+-- zone the game doesn't know isn't in this version of it, and is left out.
+local beasts = {}
+function ns.Beasts(skill, rank)
+  local rows = ns.TAUGHT_BY[skill.key] and ns.TAUGHT_BY[skill.key][rank]
+  if not rows then return nil end
+  if not beasts[rows] then
+    local list = {}
+    for _, r in ipairs(rows) do
+      local zone = Read(C_Map and C_Map.GetAreaInfo, r[5])
+      if zone then
+        list[#list + 1] = { name = r[1], family = r[2], low = r[3], kind = r[8],
+          levels = r[3] == r[4] and tostring(r[3]) or r[3] .. "-" .. r[4],
+          place = zone .. (r[6] and " " .. r[6] .. ", " .. r[7] or "") }
+      end
+    end
+    beasts[rows] = list
+  end
+  return beasts[rows]
+end
+
+-- Hunters can't tame a beast above their own level.
+function ns.CanTame(beast)
+  local level = Read(UnitLevel, "player")
+  return not level or level >= beast.low
+end
+
 function ns.IsPetTrainerOpen()
   local f = ClassTrainerFrame
   return f ~= nil and f:IsShown() and Read(C_Trainer and C_Trainer.GetTrainerType) == PET_TRAINER

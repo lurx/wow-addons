@@ -15,6 +15,8 @@ local WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT
 local BRANCH_HEAD, TILE, CHIP = 76, 40, 24
 local TAB_DROP = 26                -- the tab has room to spare below: centers the rows in it
 local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
+local BEAST_ROWS, BEAST_H = 6, 28    -- the list of beasts in the tab
+local CREDIT = "From Tamed! by moody"
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastCall"
 
 -- Blizzard's own talent square, one frame per state.
@@ -151,6 +153,17 @@ end
 ---------------------------------------------------------------------------
 -- Building
 ---------------------------------------------------------------------------
+-- The beasts to tame for a rank the hunter hasn't learned, if that's how it's learned.
+local function BeastsFor(skill, rank, state)
+  local list = state == "unlearned" and ns.Beasts(skill, rank)
+  return list and #list > 0 and list or nil
+end
+
+local function LevelColor(beast)
+  if ns.CanTame(beast) then return 1, 1, 1 end
+  return 1, 0.35, 0.3
+end
+
 local function TileTooltip(self)
   local p = self.pick
   if not p then return end
@@ -172,6 +185,16 @@ local function TileTooltip(self)
   if good then GameTooltip:AddLine(text, 0.3, 1, 0.3, true)
   elseif good == false then GameTooltip:AddLine(text, 1, 0.35, 0.3, true)
   else GameTooltip:AddLine(text, 0.7, 0.7, 0.7, true) end
+  local beasts = BeastsFor(skill, rank, state)
+  if beasts then
+    GameTooltip:AddLine(" ")
+    for _, beast in ipairs(beasts) do
+      local r, g, b = LevelColor(beast)
+      GameTooltip:AddDoubleLine(beast.name .. "  |cff999999" .. beast.family .. "|r",
+        beast.levels .. "  |cff999999" .. beast.place .. "|r", 1, 0.82, 0, r, g, b)
+    end
+    GameTooltip:AddLine(CREDIT, 0.5, 0.5, 0.5)
+  end
   GameTooltip:Show()
 end
 
@@ -373,6 +396,54 @@ local function BuildFooter()
 end
 
 -- The picked skill. Under the tree, or in the tab as a third column beside it.
+-- In the tab: the beasts that teach the picked rank. Six fit, the mouse wheel
+-- moves through the rest.
+local function PaintBeasts(list)
+  local all = list.beasts
+  list.first = math.max(1, math.min(list.first, #all - BEAST_ROWS + 1))
+  local last = math.min(list.first + BEAST_ROWS - 1, #all)
+  list.title:SetText(#all == 1 and "One beast teaches this rank" or #all .. " beasts teach this rank")
+  list.range:SetText(#all > BEAST_ROWS and (list.first .. "-" .. last .. ", scroll for more") or "")
+  for i, row in ipairs(list.rows) do
+    local beast = all[list.first + i - 1]
+    row.name:SetText(beast and beast.name or "")
+    row.levels:SetText(beast and ("Level " .. beast.levels) or "")
+    row.place:SetText(beast and (beast.family .. (beast.kind and " (" .. beast.kind .. ")" or "") .. "  ·  " .. beast.place) or "")
+    if beast then row.levels:SetTextColor(LevelColor(beast)) end
+  end
+end
+
+local function CreateBeasts(d, pad, y)
+  local list = CreateFrame("Frame", nil, d)
+  list.first, list.rows = 1, {}
+  list:SetPoint("TOPLEFT", pad, y)
+  list:SetPoint("TOPRIGHT", -pad, y)
+  list:SetHeight(20 + BEAST_ROWS * BEAST_H + 12)
+  list.title = Text(list, "GameFontNormal")
+  list.title:SetPoint("TOPLEFT")
+  list.range = Text(list, "GameFontDisableSmall", "RIGHT")
+  list.range:SetPoint("TOPRIGHT", 0, -2)
+  for i = 1, BEAST_ROWS do
+    local top = -20 - (i - 1) * BEAST_H
+    local row = { name = Text(list, "GameFontHighlight"), levels = Text(list, "GameFontHighlightSmall", "RIGHT"),
+      place = Text(list, "GameFontDisableSmall") }
+    row.name:SetPoint("TOPLEFT", 0, top)
+    row.levels:SetPoint("TOPRIGHT", 0, top - 1)
+    row.place:SetPoint("TOPLEFT", 0, top - 13)
+    list.rows[i] = row
+  end
+  list.credit = Text(list, "GameFontDisableSmall", "RIGHT")
+  list.credit:SetPoint("BOTTOMRIGHT")
+  list.credit:SetText(CREDIT)
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(self, delta)
+    self.first = self.first - delta
+    PaintBeasts(self)
+  end)
+  list:Hide()
+  return list
+end
+
 local function BuildDetails()
   local d = inTab and CreateCard() or CreateFrame("Frame", nil, P)
   P.detail = d
@@ -396,13 +467,14 @@ local function BuildDetails()
   d.desc = Text(d, inTab and "GameFontHighlight" or nil)
   d.desc:SetPoint("TOPLEFT", pad, descY)
   d.desc:SetPoint("TOPRIGHT", -pad, descY)
-  d.desc:SetHeight(inTab and 150 or 26)
+  d.desc:SetHeight(inTab and 70 or 26)
   d.desc:SetJustifyV("TOP")
   d.desc:SetTextColor(0.85, 0.8, 0.65)
   d.why = Text(d, inTab and "GameFontHighlight" or nil)
   d.why:SetPoint("BOTTOMLEFT", pad, whyY)
   d.why:SetPoint("BOTTOMRIGHT", -pad, whyY)
   d.why:SetHeight(inTab and 40 or 13)
+  if inTab then d.beasts = CreateBeasts(d, pad, descY - 76) end
 
   -- The bar below, with the main button in the middle like Apply Changes.
   local barY = FOOT + (BAR_H - 24) / 2
@@ -773,6 +845,14 @@ local function RefreshDetails()
   d.desc:SetText(desc or "")
 
   local text, good = ns.Explain(skill, rank, state, ctx)
+  local beasts = BeastsFor(skill, rank, state)
+  if d.beasts then
+    d.beasts:SetShown(beasts ~= nil)
+    if beasts and d.beasts.beasts ~= beasts then d.beasts.beasts, d.beasts.first = beasts, 1 end
+    if beasts then PaintBeasts(d.beasts) end
+  elseif beasts then
+    text = "You haven't learned this rank. Hover its number to see which beasts teach it."
+  end
   local ready = false
   if training and state == "ok" then
     ready = SamePick(ns.BlizzardSelection(ctx), pick) and ClassTrainerTrainButton:IsEnabled()

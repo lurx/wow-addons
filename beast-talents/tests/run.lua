@@ -105,7 +105,9 @@ local pet = { family = "Bear", id = 4, level = 20, total = 60, used = 0, knows =
 local learned = {}
 function UnitExists() return pet ~= nil end
 function UnitName() return "Honey" end
-function UnitLevel() return pet.level end
+local hunterLevel = 20
+function UnitLevel(unit) if unit == "player" then return hunterLevel end return pet.level end
+C_Map = { GetAreaInfo = function(id) return id ~= 14 and "zone" .. id or nil end } -- 14: a zone this game doesn't have
 function UnitCreatureFamily() return pet.family, pet.id end
 function IsPlayerSpell(id) return learned[id] == true end
 C_SpellBook = { IsSpellKnown = function(id, bank) return bank == 1 and pet.knows[id] == true end }
@@ -176,7 +178,7 @@ end
 -- Load -------------------------------------------------------------------
 print = function(...) printed[#printed + 1] = table.concat({ tostringall and "" or "", tostring((...)) }) end
 local ns = {}
-for _, file in ipairs({ "Data", "Logic", "Trainer", "UI", "Tab", "Options", "Core" }) do
+for _, file in ipairs({ "Data", "Beasts", "Logic", "Trainer", "UI", "Tab", "Options", "Core" }) do
   assert(loadfile("BeastTalents/" .. file .. ".lua"))("BeastTalents", ns)
 end
 
@@ -268,6 +270,28 @@ for _, b in ipairs(ns.familyById[4].tree.branches) do
 end
 for key in pairs(ns.SKILLS) do check(key .. " is in the bear tree", inTree[key], true) end
 
+-- Beasts that teach the ranks learned by taming (made by tools/beasts.py).
+for key, skill in pairs(ns.SKILLS) do
+  local taught = ns.TAUGHT_BY[key]
+  check(key .. " has beasts only if learned by taming", taught ~= nil, skill.wild == true)
+  if taught then
+    check(key .. " has beasts for every rank", #taught, #skill.ranks)
+    for rank, rows in ipairs(taught) do
+      check(key .. rank .. " is taught", #rows > 0, true)
+      for i, r in ipairs(rows) do
+        check(r[1] .. " row", type(r[2]) == "string" and r[3] <= r[4] and type(r[5]) == "number", true)
+        if i > 1 then check(r[1] .. " sorted by level", r[3] >= rows[i - 1][3], true) end
+      end
+    end
+  end
+end
+check("trainer skills have no beasts", ns.Beasts(ns.SKILLS.growl, 1), nil)
+local clawBeasts = ns.Beasts(ns.SKILLS.claw, 1)
+check("beasts of unknown zones are left out", #clawBeasts, #ns.TAUGHT_BY.claw[1] - 3)
+check("first claw beast", clawBeasts[1].name .. " " .. clawBeasts[1].levels .. " " .. clawBeasts[1].place, "Scrawny Ursera 3-4 zone16593 37, 25")
+check("low beast can be tamed", ns.CanTame(clawBeasts[1]), true)
+check("high beast can't", ns.CanTame(ns.Beasts(ns.SKILLS.claw, 8)[1]), false)
+
 local function tile(key)
   for i = 1, 40 do local t = _G["BeastTalentsTile" .. i]; if t and t.key == key then return t end end
 end
@@ -282,6 +306,10 @@ check("no number without ranks", tile("claw").count.text, "")
 check("no open button without pet", BeastTalentsOpen:IsShown(), false)
 SlashCmdList.BEASTTALENTS("")
 check("toggle closes", BeastTalentsFrame:IsShown(), false)
+SlashCmdList.BEASTTALENTS("")
+tile("bite"):Click()
+check("the window points to the hover", BeastTalentsFrame.detail.why.text, "You haven't learned this rank. Hover its number to see which beasts teach it.")
+SlashCmdList.BEASTTALENTS("")
 pet = bear
 
 -- Opens as the tree -----------------------------------------------------------
@@ -410,6 +438,29 @@ end
 check("three in a row", offsets("growl", "claw", "bite"), "-72 0 72")
 check("two in a row", offsets("stamina", "armor"), "-36 36")
 check("one in a row", offsets("cower", "swipe", "dash"), "0 0 0")
+-- Picking a rank the hunter hasn't learned lists the beasts that teach it.
+local function tabTile(key)
+  for n = 1, 40 do local t = _G["BeastTalentsTile" .. n .. "Tab"]; if t and t.key == key then return t end end
+end
+local list = T.detail.beasts
+tabTile("dash"):Click()
+check("dash lists its beasts", list.shown and list.title.text, "14 beasts teach this rank")
+check("six at a time", list.range.text, "1-6, scroll for more")
+check("first dash beast", list.rows[1].name.text, ns.Beasts(S.dash, 1)[1].name)
+for _ = 1, 20 do list.scripts.OnMouseWheel(list, -1) end
+check("scroll stops at the end", list.range.text, "9-14, scroll for more")
+check("last dash beast", list.rows[6].name.text, ns.Beasts(S.dash, 1)[14].name)
+settle()
+check("a refresh keeps the place", list.range.text, "9-14, scroll for more")
+tabTile("swipe"):Click()
+check("few beasts", list.range.text .. #ns.Beasts(S.swipe, 1), "4")
+check("empty rows are blank", list.rows[5].name.text .. list.rows[5].levels.text .. list.rows[5].place.text, "")
+tabTile("fire"):Click()
+check("trainer skills show no list", list.shown, false)
+local lines = 0
+GameTooltip.AddDoubleLine = function() lines = lines + 1 end
+tabTile("dash").scripts.OnEnter(tabTile("dash"))
+check("tooltip lists them all", lines, 14)
 talents.ClassBackground.left = 350; T.scripts.OnUpdate(T)
 check("follows the window", T.point[4], 350)
 PlayerSpellsFrame.strata, PlayerSpellsFrame.level = "DIALOG", 40; T.scripts.OnUpdate(T)
