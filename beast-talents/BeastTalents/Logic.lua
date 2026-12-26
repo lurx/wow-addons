@@ -60,36 +60,22 @@ function ns.RankState(skill, rank, ctx)
   return "ok"
 end
 
--- The whole square: which rank a click picks, and how it's drawn.
--- state is "maxed", "ok", "has" (some ranks, nothing to train now) or "off".
-function ns.SkillState(skill, ctx)
-  local max = #skill.ranks
+-- The rank of a skill to suggest, and whether it can be trained now. Pets may skip
+-- ranks, so that's the best one within reach, or else the next one to work towards.
+function ns.BestRank(skill, ctx)
   local have = ctx.mine and ctx.petRank(skill.key) or 0
-  local out = { have = have, max = max }
-  if ctx.mine and have >= max then
-    out.state, out.rank, out.why = "maxed", max, "has"
-    return out
+  for rank = #skill.ranks, have + 1, -1 do
+    if ns.RankState(skill, rank, ctx) == "ok" then return rank, true end
   end
-  -- Pets may skip ranks, so a click goes for the best one within reach.
-  for rank = max, have + 1, -1 do
-    if ns.RankState(skill, rank, ctx) == "ok" then
-      out.state, out.rank, out.why = "ok", rank, "ok"
-      return out
-    end
-  end
-  out.state = have > 0 and "has" or "off"
-  out.rank = math.min(have + 1, max)
-  out.why = ns.RankState(skill, out.rank, ctx)
-  return out
+  return math.min(have + 1, #skill.ranks), false
 end
 
 -- Training points the pet has spent on a branch. A rank's cost covers the ranks below it.
 function ns.BranchPoints(branch, ctx)
   local spent = 0
   if not ctx.mine then return spent end
-  for _, cell in ipairs(branch.cells) do
-    local skill = ns.SKILLS[cell[1]]
-    local rank = skill.ranks[ctx.petRank(cell[1])]
+  for _, key in ipairs(branch.lanes) do
+    local rank = ns.SKILLS[key].ranks[ctx.petRank(key)]
     if rank then spent = spent + rank.cost end
   end
   return spent

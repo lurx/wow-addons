@@ -213,7 +213,7 @@ if withEUI then
   check("EllesmereUI window", BeastTalentsFrameEUI:IsShown(), true)
   check("talent window not built", BeastTalentsFrame, nil)
   check("window skinned", skinned.Shell, 1)
-  check("counter in full", BeastTalentsTile1EUI.count.text, "0/7")
+  check("level in the corner", BeastTalentsTile3EUI.need.text, 20)
   BeastTalentsTile2EUI:Click()
   ns.OPTIONS[3].set(false)
   check("swapped to the talent look", BeastTalentsFrame:IsShown() and not BeastTalentsFrameEUI:IsShown(), true)
@@ -269,15 +269,12 @@ end
 local inTree = {}
 check("18 families", #ns.FAMILIES, 18)
 for _, f in ipairs(ns.FAMILIES) do
-  local used, has = {}, {}
+  local has = {}
   for _, b in ipairs(f.tree.branches) do
-    for _, c in ipairs(b.cells) do
-      local what = f.name .. " " .. c[1]
-      check("known skill " .. what, ns.SKILLS[c[1]] ~= nil, true)
-      check("one square per spot " .. what, used[b.title .. c[2] .. "," .. c[3]], nil)
-      used[b.title .. c[2] .. "," .. c[3]] = true
-      inTree[c[1]], has[c[1]] = true, true
-      check("tier matches first rank of " .. what, ns.SKILLS[c[1]].ranks[1].level, f.tree.tiers[c[2]] or f.tree.tiers[c[2] - 1])
+    for _, key in ipairs(b.lanes) do
+      check("known skill " .. f.name .. " " .. key, ns.SKILLS[key] ~= nil, true)
+      check("one lane for " .. f.name .. " " .. key, has[key], nil)
+      inTree[key], has[key] = true, true
     end
   end
   check(f.name .. " has the shared skills", has.growl and has.cower and has.stamina and (has.claw or has.bite), true)
@@ -314,23 +311,45 @@ check("first claw beast", clawBeasts[1].name .. " " .. clawBeasts[1].levels .. "
 check("low beast can be tamed", ns.CanTame(clawBeasts[1]), true)
 check("high beast can't", ns.CanTame(ns.Beasts(ns.SKILLS.claw, 8)[1]), false)
 
-local function tile(key)
-  for i = 1, 40 do local t = _G["BeastTalentsTile" .. i]; if t and t.key == key then return t end end
+local function find(look, key, rank)
+  for i = 1, 100 do
+    local t = _G["BeastTalentsTile" .. i .. look]
+    if t and t.pick and t.pick.key == key and t.pick.rank == rank then return t end
+  end
 end
+local function shownTiles(look)
+  local n = 0
+  for i = 1, 100 do local t = _G["BeastTalentsTile" .. i .. look]; if t and t:IsShown() then n = n + 1 end end
+  return n
+end
+local function rankCount(f)
+  local n = 0
+  for _, b in ipairs(f.tree.branches) do for _, key in ipairs(b.lanes) do n = n + #ns.SKILLS[key].ranks end end
+  return n
+end
+local function tile(key, rank) return find("", key, rank or 1) end
 
 -- Browse without a pet: nothing trainable, everything still shows.
 local bear = pet
 pet = nil
 SlashCmdList.BEASTTALENTS("")
 check("browse opens", BeastTalentsFrame:IsShown(), true)
-check("13 bear skills", (function() local n = 0; for i = 1, 40 do local t = _G["BeastTalentsTile" .. i]; if t and t:IsShown() then n = n + 1 end end return n end)(), 13)
-check("no number without ranks", tile("claw").count.text, "")
+check("a square for every bear rank", shownTiles(""), rankCount(ns.familyById[4]))
+-- Growl: a square per rank at its own level, 6 per level, straight below each other.
+for rank, level in ipairs({ 1, 10, 20, 30, 40, 50, 60 }) do
+  local t = tile("growl", rank)
+  check("growl " .. rank .. " at its level", t.need.text .. " " .. t.point[5], level .. " " .. (-82 - (level - 1) * 6))
+  check("growl " .. rank .. " in its lane", t.point[4], tile("growl").point[4])
+  check("growl " .. rank .. " arrow", t.arrow.shown, rank > 1)
+end
+check("arrow starts below the rank before", tile("growl", 2).arrow.point[5], tile("growl", 1).point[5] - 26)
+check("two ranks for one level don't overlap", tile("shadow", 4).point[5], tile("shadow", 3).point[5] - 26 - 9)
 check("no open button without pet", BeastTalentsOpen:IsShown(), false)
 SlashCmdList.BEASTTALENTS("")
 check("toggle closes", BeastTalentsFrame:IsShown(), false)
 SlashCmdList.BEASTTALENTS("")
 tile("bite"):Click()
-check("the window points to the hover", BeastTalentsFrame.detail.why.text, "You haven't learned this rank. Hover its number to see which beasts teach it.")
+check("the window points to the hover", BeastTalentsFrame.detail.why.text, "You haven't learned this rank. Hover its square to see which beasts teach it.")
 SlashCmdList.BEASTTALENTS("")
 pet = bear
 
@@ -350,32 +369,34 @@ fire("TRAINER_SHOW")
 check("tree replaces the window", BeastTalentsFrame:IsShown(), true)
 check("Blizzard's window is see-through", ClassTrainerFrame.alpha, 0)
 check("tree sits on top of it", BeastTalentsFrame.point[4], 16)
-check("claw counter", tile("claw").count.text, 1)
-check("claw is trainable", tile("claw").frame.atlas, "talents-node-square-green")
-check("swipe is locked", tile("swipe").frame.atlas, "talents-node-square-locked")
-check("claw square goes for rank 3", tile("claw").pick.rank, 3)
-check("growl square goes for rank 3", tile("growl").pick.rank, 3)
-check("swipe is off", ns.SkillState(S.swipe, ns.ReadContext(ns.familyById[4])).why, "unlearned")
+local GOLD, GREEN, LOCKED = "talents-node-square-yellow", "talents-node-square-green", "talents-node-square-locked"
+check("claw 1 is the pet's", tile("claw", 1).frame.atlas, GOLD)
+check("claw 2 and 3 are trainable", tile("claw", 2).frame.atlas == GREEN and tile("claw", 3).frame.atlas == GREEN, true)
+check("claw 4 needs a level", tile("claw", 4).frame.atlas, LOCKED)
+check("the way to the next rank lights up", tile("claw", 2).arrow.lit and not tile("claw", 3).arrow.lit, true)
+check("swipe is locked", tile("swipe").frame.atlas, LOCKED)
+check("suggests growl 3", ns.BestRank(S.growl, ns.ReadContext(ns.familyById[4])), 3)
+check("swipe is off", ns.RankState(S.swipe, 1, ns.ReadContext(ns.familyById[4])), "unlearned")
 check("train ready for Blizzard's own pick", BeastTalentsTrain.enabled, true)
 
 -- Pick and train a visible rank.
-tile("claw"):Click()
+tile("claw", 3):Click()
 check("click selects Blizzard's row", ClassTrainerFrame.selectedService, 3)
 drawRows(); settle()
 check("train enabled", BeastTalentsTrain.enabled, true)
 BeastTalentsTrain:Click(); settle()
 check("trained claw 3", bought, S.claw.ranks[3].spell)
-check("claw counter after", tile("claw").count.text, 3)
+check("claw 3 after", tile("claw", 3).frame.atlas, GOLD)
 check("train off after", BeastTalentsTrain.enabled, false)
 
 -- A rank scrolled out of view brings out Blizzard's list.
 bought = nil
-tile("stamina"):Click(); settle()
+tile("stamina", 2):Click(); settle()
 check("list comes out", ClassTrainerFrame.alpha, 1)
 check("tree moves aside", BeastTalentsFrame.point[4], 358)
 check("train stays off", BeastTalentsTrain.enabled, false)
 scroll = 4; drawRows(); settle()
-tile("stamina"):Click(); drawRows(); settle()
+tile("stamina", 2):Click(); drawRows(); settle()
 check("selected after scrolling", ClassTrainerFrame.selectedService, 10)
 -- If Blizzard's selection changes behind our back, Train must not buy it.
 ClassTrainerFrame.selectedService = 11
@@ -449,32 +470,23 @@ check("tree fills the tab", T:IsShown() and T.point[4] == 300 and T.point[5] == 
 check("tab selected, Blizzard's not", beast.isSelected and primary.alpha == 0 and back.shown, true)
 check("no train button", T.detail.train.shown, false)
 check("can open Beast Training", T.detail.open.shown and T.detail.open.attr.type, "spell")
--- Rows are centered in their column, 404 wide (squares are 40, 72 apart).
-local function offsets(...)
-  local out = {}
-  for i, key in ipairs({ ... }) do
-    for n = 1, 40 do local t = _G["BeastTalentsTile" .. n .. "Tab"]; if t and t.key == key then out[i] = t.point[4] + 20 - 202 end end
-  end
-  return table.concat(out, " ")
-end
-check("three in a row", offsets("growl", "claw", "bite"), "-72 0 72")
-check("two in a row", offsets("stamina", "armor"), "-36 36")
-check("one in a row", offsets("cower", "swipe", "dash"), "0 0 0")
 -- Every family's tree, and following the pet.
 for _, f in ipairs(ns.FAMILIES) do
   ns.ShowFamily(f)
-  local n = 0
-  for i = 1, 40 do local t = _G["BeastTalentsTile" .. i .. "Tab"]; if t and t:IsShown() then n = n + 1 end end
-  check(f.name .. " squares", n, #f.tree.branches[1].cells + #f.tree.branches[2].cells)
+  check(f.name .. " squares", shownTiles("Tab"), rankCount(f))
+  local lowest = 0
+  for i = 1, 100 do local t = _G["BeastTalentsTile" .. i .. "Tab"]; if t and t:IsShown() then lowest = math.min(lowest, t.point[5] - 28) end end
+  check(f.name .. " fits the tab", lowest >= -525, true)
 end
 pet.family, pet.id = "Cat", 2
 settle()
-check("a new pet brings its own tree", offsets("growl", "claw", "bite") .. offsets("dash", "prowl"), "-72 0 72-36 36")
+check("a new pet brings its own tree", find("Tab", "prowl", 1) ~= nil and find("Tab", "swipe", 1) == nil, true)
 ns.ShowFamily(ns.familyById[5]); settle()
-check("picking another family sticks", offsets("growl", "bite", "charge"), "-72 0 72")
+check("picking another family sticks", find("Tab", "charge", 1) ~= nil, true)
 check("browsing hides the pet's care", T.care.body.shown, false)
 ns.ShowFamily(ns.familyById[9])
-for i = 1, 40 do local t = _G["BeastTalentsTile" .. i .. "Tab"]; if t and t.key == "thunderstomp" then t:Click() end end
+find("Tab", "thunderstomp", 4):Click()
+check("says when no beast teaches it", T.detail.why.text, "You haven't learned this rank. The beast list has none that teaches it.")
 pet.family, pet.id = "Bear", 4
 settle()
 
@@ -512,19 +524,17 @@ care.value, care.max, care.rate = 842, 1000, 1
 SlashCmdList.BEASTTALENTS("debug")
 
 -- Picking a rank the hunter hasn't learned lists the beasts that teach it.
-local function tabTile(key)
-  for n = 1, 40 do local t = _G["BeastTalentsTile" .. n .. "Tab"]; if t and t.key == key then return t end end
-end
+local function tabTile(key) return find("Tab", key, 1) end
 local list = T.detail.beasts
 tabTile("dash"):Click()
 check("dash lists its beasts", list.shown and list.title.text, "14 beasts teach this rank")
-check("six at a time", list.range.text, "1-6, scroll for more")
+check("seven at a time", list.range.text, "1-7, scroll for more")
 check("first dash beast", list.rows[1].name.text, ns.Beasts(S.dash, 1)[1].name)
 for _ = 1, 20 do list.scripts.OnMouseWheel(list, -1) end
-check("scroll stops at the end", list.range.text, "9-14, scroll for more")
-check("last dash beast", list.rows[6].name.text, ns.Beasts(S.dash, 1)[14].name)
+check("scroll stops at the end", list.range.text, "8-14, scroll for more")
+check("last dash beast", list.rows[7].name.text, ns.Beasts(S.dash, 1)[14].name)
 settle()
-check("a refresh keeps the place", list.range.text, "9-14, scroll for more")
+check("a refresh keeps the place", list.range.text, "8-14, scroll for more")
 tabTile("swipe"):Click()
 check("few beasts", list.range.text .. #ns.Beasts(S.swipe, 1), "4")
 check("empty rows are blank", list.rows[5].name.text .. list.rows[5].levels.text .. list.rows[5].place.text, "")

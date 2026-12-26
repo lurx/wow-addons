@@ -105,31 +105,17 @@ for key, skill in pairs(ns.SKILLS) do
   end
 end
 
--- One family's tree: the attacks it has out of Claw and Bite, Dash or Dive, and
--- the skill only this family has. Every family has Growl, Cower and the passives.
--- A branch cell is { skill, tier row, column }.
+-- One family's tree: the attacks it has out of Claw and Bite, the skill only this
+-- family has, and Dash or Dive. Every family has Growl, Cower and the passives.
+-- Each skill has its own lane, with its ranks below each other.
 local function Tree(attacks, sprint, special)
-  local level = ns.SKILLS[special].ranks[1].level
-  -- The pet level where each tier row starts. false: same tier as the row above.
-  local tiers = { 1, 5, 20, false, 30 }
-  if level > 5 and level < 20 then table.insert(tiers, 3, level) end
-  local row = {}
-  for i, l in ipairs(tiers) do if l then row[l] = i end end
-  local cells = { { "growl", 1, 1 } }
-  local function Add(key, column)
-    cells[#cells + 1] = { key, row[ns.SKILLS[key].ranks[1].level], column }
-  end
-  for i, key in ipairs(attacks) do Add(key, i + 1) end
-  Add("cower", 1)
-  Add(sprint, level == 30 and 1 or 2)
-  Add(special, level == 1 and #attacks + 2 or 2)
-  local magic = row[20]
-  return { tiers = tiers, branches = {
-    { title = "Skills", icon = "Interface\\Icons\\Ability_Hunter_BeastCall", cells = cells },
-    { title = "Passives", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe", cells = {
-      { "stamina", 1, 1 }, { "armor", 1, 2 },
-      { "arcane", magic, 1 }, { "fire", magic, 2 }, { "frost", magic, 3 },
-      { "nature", magic + 1, 1 }, { "shadow", magic + 1, 2 } } },
+  local lanes = { "growl" }
+  for _, key in ipairs(attacks) do lanes[#lanes + 1] = key end
+  for _, key in ipairs({ "cower", special, sprint }) do lanes[#lanes + 1] = key end
+  return { branches = {
+    { title = "Skills", icon = "Interface\\Icons\\Ability_Hunter_BeastCall", lanes = lanes },
+    { title = "Passives", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe",
+      lanes = { "stamina", "armor", "arcane", "fire", "frost", "nature", "shadow" } },
   } }
 end
 

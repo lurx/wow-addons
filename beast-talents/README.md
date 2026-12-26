@@ -1,6 +1,6 @@
 # Beast Talents
 
-Turns the Beast Training window in WoW Forever into a talent tree for your pet. Every skill is a square, and only the skills your pet's family can learn are shown.
+Turns the Beast Training window in WoW Forever into a talent tree for your pet. Every rank of a skill is a square at the pet level it needs, and only the skills your pet's family can learn are shown.
 
 Created by Lurx.
 
@@ -9,13 +9,13 @@ Created by Lurx.
 ## How it works
 
 - Cast **Beast Training** with your pet out and the tree opens in place of Blizzard's window.
-- Squares work like talents. The number is your pet's rank.
-  - **Green frame:** a higher rank can be trained now.
-  - **Gold frame:** your pet has ranks in it.
+- Each skill has its own lane, with arrows from rank to rank. The further down a square is, the higher the pet level it needs. The number in its corner is that level.
+  - **Green frame:** can be trained now. Pets can skip ranks, so more than one can be green.
+  - **Gold frame:** your pet has this rank.
   - **Grey frame:** not available now. Hover to see why. The darkest ones need a higher pet level, or you haven't learned them yet.
 - The number on each branch is the training points your pet has spent there.
 - Under the training points: your pet's exact happiness, with marks where it turns Content and Happy, and its loyalty. A green arrow means it's gaining loyalty, a red one that it's losing it. No arrow means it isn't changing.
-- Click a square to pick the best rank your pet can take, or pick a rank yourself from the numbers below the tree. Then press **Train**.
+- Click a rank to see its details, then press **Train**.
 - `/beast` opens the tree anywhere, to look around without training.
 
 ## Where to learn a rank
@@ -23,7 +23,7 @@ Created by Lurx.
 Every skill except Growl and the passives is learned by taming a beast that has them. For a rank you haven't learned, the addon lists the beasts that teach it, with their level, family, zone and the spot where most of them are.
 
 - In the Pet tab, pick the rank. The list is on the right, use the mouse wheel for more.
-- In the Beast Training window, hover the rank's number for a table of them.
+- In the Beast Training window, hover the rank's square for a table of them.
 - A red level means the beast is still too high for you to tame.
 - Beast names are in English.
 

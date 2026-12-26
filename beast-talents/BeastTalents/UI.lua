@@ -11,33 +11,33 @@ local ADDON, ns = ...
 -- one window for the other instead of repainting.
 
 -- Sizes that differ between the windows and the tab: SetSizes.
-local WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT
-local BRANCH_HEAD, TILE, CHIP = 76, 40, 24
-local ROWS = 6                     -- rows of the tallest trees
-local TAB_DROP = 2                 -- the tab has a little room to spare below: centers the rows in it
+local WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT
+local TILE, LANE, STEP             -- a square, the width of a skill's lane, the height of one pet level
+local BRANCH_HEAD = 76
+local TOP = 6                      -- from a branch's heading to level 1
+local ARROW = 9                    -- the least room an arrow needs between two squares
+local MAX_LEVEL = 60
 local CARE_H = 24                  -- the pet's happiness and loyalty, under the training points
 local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
-local BEAST_ROWS, BEAST_H = 6, 28    -- the list of beasts in the tab
+local BEAST_ROWS, BEAST_H = 7, 28    -- the list of beasts in the tab
 local CREDIT = "From Tamed! by moody"
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastCall"
 
--- Blizzard's own talent square, one frame per state.
+-- Blizzard's own talent square, one frame per state, and the color of its number.
 local SQUARE = {
-  maxed = "talents-node-square-yellow", has = "talents-node-square-yellow", ok = "talents-node-square-green",
+  has = "talents-node-square-yellow", ok = "talents-node-square-green",
   off = "talents-node-square-gray", locked = "talents-node-square-locked",
 }
-local COLORS = {
-  maxed = { 1, 0.82, 0 }, has = { 1, 0.82, 0 }, ok = { 0.1, 1, 0.1 }, off = { 0.5, 0.5, 0.5 }, locked = { 0.5, 0.5, 0.5 },
-}
+local COLORS = { has = { 1, 0.82, 0 }, ok = { 0.1, 1, 0.1 }, off = { 0.7, 0.7, 0.7 }, locked = { 0.6, 0.6, 0.6 } }
 
-local windows = {}                 -- [look] = { frame, tiles, tierLabels, cards, chips, fonts, eui }
+local windows = {}                 -- [look] = { frame, tiles, levelLabels, cards, fonts, eui }
 local W                            -- the look in use, one of the above
 local P                            -- its frame; nil until first opened
 local inTab                        -- W is the one for the Pet tab
 local eui                          -- EllesmereUI's skin functions when W wears its look
-local tiles, tierLabels, cards, chips
+local tiles, levelLabels, cards
 local petFamily                    -- family of the last pet seen out
-local family, pick                 -- shown family; pick = { key, rank, byPlayer, auto }
+local family, pick                 -- shown family; pick = { key, rank, auto }
 local ctx
 local mode                         -- "trainer", "browse", "tab" or nil (closed)
 local beside = false               -- trainer mode: Blizzard's list is visible next to the tree
@@ -49,12 +49,14 @@ local function Name(name) return name .. (inTab and "Tab" or eui and "EUI" or ""
 local function SetSizes()
   if inTab then
     -- The same places as Blizzard's talents: three columns, a strip above, a bar below.
-    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 1212, 0, 46 + CARE_H, 0, 72, 70, 0, 36, 0
+    WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT = 1212, 0, 46 + CARE_H, 0, 0, 36, 0
+    TILE, LANE, STEP = 28, 50, 6.8
   else
     -- HEAD is the title bar, then the family dropdown and points, then
-    -- happiness and loyalty. GUTTER makes
-    -- room for the "Level 12" labels inside the first branch.
-    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 560, 8, 82 + CARE_H, 48, 62, 58, 104, 34, 24
+    -- happiness and loyalty. GUTTER makes room for the "Level 10" labels inside
+    -- the first branch.
+    WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT = 560, 8, 82 + CARE_H, 40, 76, 34, 24
+    TILE, LANE, STEP = 26, 34, 6
   end
 end
 
@@ -123,12 +125,12 @@ local function SamePick(a, b) return a and b and a.key == b.key and a.rank == b.
 
 local function Say(text, r, g, b) UIErrorsFrame:AddMessage(text, r or 1, g or 0.82, b or 0) end
 
--- Points a square (or rank chip) at Blizzard's row for the rank it stands for.
+-- Points a square at Blizzard's row for the rank it stands for.
 local function PrepareSelect(self)
   if InCombatLockdown() then return end
   self:SetAttribute("clickbutton", nil)
   if not self.pick then return end
-  pick = { key = self.pick.key, rank = self.pick.rank, byPlayer = true }
+  pick = { key = self.pick.key, rank = self.pick.rank }
   if mode ~= "trainer" then return end
   ctx = ns.ReadContext(family)
   local row = ctx.listed[pick.key] and ctx.listed[pick.key][pick.rank]
@@ -279,11 +281,10 @@ local function TileTooltip(self)
   GameTooltip:Show()
 end
 
--- A clickable square, for a skill or (smaller) for one of its ranks. The layers
--- and sizes of the talent look are those of Blizzard's own talent buttons.
-local function CreateSquare(name, parent, size)
-  local b = SecureClicker(Name(name), parent)
-  b:SetSize(size, size)
+-- A clickable square for one rank of a skill. The layers and sizes of the talent look are those of Blizzard's own talent buttons.
+local function CreateSquare(name)
+  local b = SecureClicker(Name(name), P)
+  b:SetSize(TILE, TILE)
   b.icon = b:CreateTexture(nil, "BORDER")
   b.dim = b:CreateTexture(nil, "BORDER", nil, 1)
   b.dim:SetAllPoints(b.icon)
@@ -301,7 +302,7 @@ local function CreateSquare(name, parent, size)
     hover:SetAllPoints(b.icon)
     hover:SetColorTexture(1, 1, 1, 0.15)
   else
-    b.scale = size / 40
+    b.scale = TILE / 40
     b.icon:SetPoint("CENTER")
     b.icon:SetSize(36 * b.scale, 36 * b.scale)
     local mask = b:CreateMaskTexture()
@@ -332,7 +333,7 @@ local function CreateSquare(name, parent, size)
   return b
 end
 
--- state: maxed, has, ok, off (not now) or locked (not learned, or level too low).
+-- state: has, ok, off (not now) or locked (not learned, or level too low).
 local function PaintSquare(b, state, selected)
   local gray = state == "off" or state == "locked"
   b.icon:SetDesaturated(gray)
@@ -342,7 +343,7 @@ local function PaintSquare(b, state, selected)
   if eui then
     if state == "ok" then b:SetBorder(eui.GetAccentColor())
     elseif gray then b:SetBorder(1, 1, 1, 0.15)
-    else b:SetBorder(1, 0.82, 0, state == "maxed" and 1 or 0.55) end
+    else b:SetBorder(1, 0.82, 0) end
   elseif b.state ~= state then
     b.state = state
     Atlas(b.frame, SQUARE[state], b.scale)
@@ -351,32 +352,37 @@ local function PaintSquare(b, state, selected)
   end
 end
 
+-- The square, the pet level it needs in the corner, and the arrow down to it from
+-- the rank before (on its own frame, under the squares).
 local function CreateTile(i)
-  local b = CreateSquare("BeastTalentsTile" .. i, P, TILE)
-  b.count = b:CreateFontString(nil, "OVERLAY", eui and "GameFontHighlightSmall" or "SystemFont16_Shadow_ThickOutline")
+  local b = CreateSquare("BeastTalentsTile" .. i)
+  b.need = b:CreateFontString(nil, "OVERLAY", "SystemFont_Outline_Small")
+  b.need:SetPoint("TOPLEFT", -3, 4)
   if eui then
-    -- "2/7" on a dark strip along the bottom.
-    b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-    eui.Font(b.count)
-    W.fonts[#W.fonts + 1] = b.count
-    local strip = b:CreateTexture(nil, "ARTWORK")
-    strip:SetPoint("BOTTOMLEFT", 1, 1)
-    strip:SetPoint("BOTTOMRIGHT", -1, 1)
-    strip:SetHeight(13)
-    strip:SetColorTexture(0, 0, 0, 0.7)
-  else
-    b.count:SetPoint("BOTTOMRIGHT", -5, 4)
+    eui.Font(b.need)
+    W.fonts[#W.fonts + 1] = b.need
   end
+  local arrow = CreateFrame("Frame", nil, P)
+  b.arrow = arrow
+  arrow:SetWidth(12)
+  arrow.line = arrow:CreateTexture(nil, "ARTWORK")
+  arrow.line:SetWidth(2)
+  arrow.line:SetPoint("TOP")
+  arrow.line:SetPoint("BOTTOM", 0, 4)
+  arrow.head = arrow:CreateTexture(nil, "ARTWORK", nil, 1)
+  arrow.head:SetPoint("BOTTOM", 0, -1)
   return b
 end
 
-local function CreateChip(i, parent)
-  local b = CreateSquare("BeastTalentsRank" .. i, parent, CHIP)
-  b.icon:SetColorTexture(eui and 0.06 or 0, eui and 0.06 or 0, eui and 0.07 or 0, 1)
-  b.label = Text(b, "GameFontHighlightSmall", "CENTER")
-  b.label:SetPoint("CENTER")
-  b.label:SetText(i)
-  return b
+local function PaintArrow(arrow, lit)
+  if arrow.lit == lit then return end
+  arrow.lit = lit
+  if lit then arrow.line:SetColorTexture(1, 0.82, 0, 0.9) else arrow.line:SetColorTexture(0.45, 0.45, 0.45, 0.9) end
+  local info = Atlas(arrow.head, lit and "talents-arrow-head-yellow" or "talents-arrow-head-gray")
+  if info then
+    local scale = math.min(1, ARROW / info.height)
+    arrow.head:SetSize(info.width * scale, info.height * scale)
+  end
 end
 
 -- One branch of the tree. Talent look: its slice of the hunter talent painting,
@@ -528,9 +534,9 @@ end
 local function BuildDetails()
   local d = inTab and CreateCard() or CreateFrame("Frame", nil, P)
   P.detail = d
-  local pad, chipY, descY, whyY = 14, -27, -57, 6
+  local pad, descY, whyY = 14, -28, 6
   if inTab then
-    pad, chipY, descY, whyY = 40, -BRANCH_HEAD - TAB_DROP - 44, -BRANCH_HEAD - TAB_DROP - 88, 30
+    pad, descY, whyY = 40, -BRANCH_HEAD - 44, 30
   else
     d:SetHeight(DETAIL_H)
     d:SetPoint("BOTTOMLEFT", EDGE, FOOT + BAR_H)
@@ -540,11 +546,7 @@ local function BuildDetails()
     d.title:SetPoint("TOPLEFT", 14, -9)
   end
   d.info = Text(d, inTab and "GameFontHighlight" or nil, inTab and "LEFT" or "RIGHT")
-  if inTab then d.info:SetPoint("TOPLEFT", pad, -BRANCH_HEAD - TAB_DROP - 16) else d.info:SetPoint("TOPRIGHT", -14, -10) end
-  for i = 1, 10 do
-    chips[i] = CreateChip(i, d)
-    chips[i]:SetPoint("TOPLEFT", pad + (i - 1) * (CHIP + 6), chipY)
-  end
+  if inTab then d.info:SetPoint("TOPLEFT", pad, -BRANCH_HEAD - 18) else d.info:SetPoint("TOPRIGHT", -14, -10) end
   d.desc = Text(d, inTab and "GameFontHighlight" or nil)
   d.desc:SetPoint("TOPLEFT", pad, descY)
   d.desc:SetPoint("TOPRIGHT", -pad, descY)
@@ -839,9 +841,9 @@ local function UseLook(newMode)
   eui, inTab = skin, tab
   SetSizes()
   local new = windows[look]
-  W = new or { tiles = {}, tierLabels = {}, cards = {}, chips = {}, fonts = {}, eui = skin }
+  W = new or { tiles = {}, levelLabels = {}, cards = {}, fonts = {}, eui = skin }
   windows[look] = W
-  tiles, tierLabels, cards, chips = W.tiles, W.tierLabels, W.cards, W.chips
+  tiles, levelLabels, cards = W.tiles, W.levelLabels, W.cards
   P = W.frame
   if not new then Build() end
 end
@@ -853,18 +855,18 @@ local function CenterHeading(card, width)
   card.icon:SetPoint("CENTER", card, "TOPLEFT", (width - 36 - 15 - nameW) / 2 + 18, -36)
 end
 
--- Lays out one family's tree: a card per branch, a row per tier. The first card
--- is wider, for the level labels.
+-- Lays out one family's tree: a card per branch, and in it a lane per skill, with a
+-- square for every rank at the height of the pet level it needs. The levels run
+-- evenly from 1 at the top to 60 at the bottom.
 local function Layout()
   local tree = family.tree
-  local rows, count = #tree.tiers, #tree.branches
-  local tierH = TIER_H * ROWS / rows -- fewer rows are spread out: every tree is as tall
+  local count = #tree.branches
   local columns = count + (inTab and 1 or 0)
   local n, x = 0, EDGE
   local gap = eui and 6 or 0
   local plainW = (WIDTH - 2 * EDGE - GUTTER - (columns - 1) * gap) / columns
-  local rowsTop = -BRANCH_HEAD - (inTab and TAB_DROP or 0)
-  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + ROWS * TIER_H + 8
+  local levelTop = -BRANCH_HEAD - TOP -- the top of a square for level 1
+  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + TOP + (MAX_LEVEL - 1) * STEP + TILE + 8
   for i, branch in ipairs(tree.branches) do
     local card = cards[i] or CreateCard()
     cards[i] = card
@@ -886,27 +888,32 @@ local function Layout()
       PaintBranch(card, i, columns, cardW, cardH)
     end
     card:Show()
-    -- The window lines the squares up in columns. The tab centers every row.
-    local wide, inRow, placed = 1, {}, {}
-    for _, cell in ipairs(branch.cells) do
-      wide = math.max(wide, cell[3])
-      inRow[cell[2]] = (inRow[cell[2]] or 0) + 1
-    end
-    for _, cell in ipairs(branch.cells) do
-      n = n + 1
-      local tile = tiles[n] or CreateTile(n)
-      tiles[n] = tile
-      tile.key = cell[1]
-      tile:SetFrameLevel(P:GetFrameLevel() + 8)
-      tile:ClearAllPoints()
-      local row = cell[2]
-      placed[row] = (placed[row] or 0) + 1
-      local column, across = cell[3], wide
-      if inTab then column, across = placed[row], inRow[row] end
-      local left = gutter + (plainW - across * CELL) / 2
-      tile:SetPoint("TOPLEFT", card, "TOPLEFT",
-        left + (column - 1) * CELL + (CELL - TILE) / 2, rowsTop - (cell[2] - 1) * tierH - (tierH - TILE) / 2)
-      tile:Show()
+    local labels = i == 1 and (inTab and 64 or GUTTER) or 0
+    local left = labels + (cardW - labels - #branch.lanes * LANE) / 2 + (LANE - TILE) / 2
+    for lane, key in ipairs(branch.lanes) do
+      local above -- the square of the rank before, and its height
+      local aboveY
+      for rank, r in ipairs(ns.SKILLS[key].ranks) do
+        n = n + 1
+        local tile = tiles[n] or CreateTile(n)
+        tiles[n] = tile
+        tile.pick = { key = key, rank = rank }
+        tile:SetFrameLevel(P:GetFrameLevel() + 8)
+        local tileX, y = left + (lane - 1) * LANE, levelTop - (r.level - 1) * STEP
+        -- Two ranks for the same level: the later one goes right below.
+        if above then y = math.min(y, aboveY - TILE - ARROW) end
+        tile:ClearAllPoints()
+        tile:SetPoint("TOPLEFT", card, "TOPLEFT", tileX, y)
+        tile:Show()
+        tile.arrow:SetShown(above ~= nil)
+        if above then
+          tile.arrow:SetFrameLevel(P:GetFrameLevel() + 6)
+          tile.arrow:ClearAllPoints()
+          tile.arrow:SetPoint("TOP", card, "TOPLEFT", tileX + TILE / 2, aboveY - TILE)
+          tile.arrow:SetHeight(aboveY - TILE - y)
+        end
+        above, aboveY = tile, y
+      end
     end
     x = x + cardW + gap
     local split = P.splits and P.splits[i]
@@ -925,16 +932,16 @@ local function Layout()
     PaintBranch(d, columns, columns, plainW, cardH)
   end
   for i = count + 1, #cards do cards[i].branch = nil; cards[i]:Hide() end
-  for i = n + 1, #tiles do tiles[i].key = nil; tiles[i]:Hide() end
-  for i, level in ipairs(tree.tiers) do
-    local fs = tierLabels[i] or Text(cards[1], nil, "CENTER")
-    tierLabels[i] = fs
-    fs:ClearAllPoints()
-    fs:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 44 or GUTTER / 2 + 6, rowsTop - (i - 0.5) * tierH)
-    fs:SetText(level and ("Level\n" .. level) or "")
-    fs:Show()
+  for i = n + 1, #tiles do tiles[i].pick = nil; tiles[i]:Hide(); tiles[i].arrow:Hide() end
+  for i = 1, MAX_LEVEL / 10 + 1 do
+    if not levelLabels[i] then
+      local level = math.max((i - 1) * 10, 1)
+      levelLabels[i] = Text(cards[1], nil, "CENTER")
+      levelLabels[i]:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 40 or GUTTER / 2 + 4,
+        levelTop - (level - 1) * STEP - TILE / 2)
+      levelLabels[i]:SetText("Level\n" .. level)
+    end
   end
-  for i = rows + 1, #tierLabels do tierLabels[i]:Hide() end
   P:SetHeight(HEAD + cardH + gap + DETAIL_H + BAR_H + FOOT) -- in the tab: TAB_H
 end
 
@@ -943,29 +950,22 @@ end
 ---------------------------------------------------------------------------
 
 -- Not learned or too low a level is locked, like a talent row you can't reach yet.
-local function LookOf(state, why)
-  if state == "off" and (why == "unlearned" or why == "level") then return "locked" end
-  return state
-end
+local LOOK = { has = "has", ok = "ok", unlearned = "locked", level = "locked" }
 
 local function RefreshTiles()
+  local before -- the look of the rank before
   for _, tile in ipairs(tiles) do
-    if tile.key then
-      local skill = ns.SKILLS[tile.key]
-      local s = ns.SkillState(skill, ctx)
-      tile.pick = { key = tile.key, rank = s.rank }
+    local p = tile.pick
+    if p then
+      local skill = ns.SKILLS[p.key]
+      local look = LOOK[ns.RankState(skill, p.rank, ctx)] or "off"
       tile.icon:SetTexture(skill.icon)
-      PaintSquare(tile, LookOf(s.state, s.why), pick ~= nil and pick.key == tile.key)
-      -- Talents only show a number once points are in.
-      tile.count:SetText(eui and (s.have .. "/" .. s.max) or s.have > 0 and s.have or "")
-      local c = COLORS[s.state]
-      if eui and s.state == "ok" then tile.count:SetTextColor(eui.GetAccentColor())
-      else tile.count:SetTextColor(c[1], c[2], c[3]) end
-      -- Keep the rank the player picked with the chips, instead of the default.
-      if pick and pick.byPlayer and pick.key == tile.key and s.state == "ok"
-        and ns.RankState(skill, pick.rank, ctx) == "ok" then
-        tile.pick.rank = pick.rank
-      end
+      PaintSquare(tile, look, SamePick(p, pick) or false)
+      tile.need:SetText(ns.RankLevel(skill, p.rank, ctx))
+      local c = COLORS[look]
+      tile.need:SetTextColor(c[1], c[2], c[3])
+      PaintArrow(tile.arrow, before == "has" and (look == "has" or look == "ok"))
+      before = look
     end
   end
   for _, card in ipairs(cards) do
@@ -983,18 +983,6 @@ end
 local function RefreshDetails()
   local d = P.detail
   local skill = pick and ns.SKILLS[pick.key]
-  for i, chip in ipairs(chips) do
-    local r = skill and skill.ranks[i]
-    chip:SetShown(r ~= nil)
-    if r then
-      local state = ns.RankState(skill, i, ctx)
-      local lit = state == "has" or state == "ok"
-      chip.pick = { key = skill.key, rank = i }
-      PaintSquare(chip, lit and state or "off", i == pick.rank)
-      if lit then chip.label:SetTextColor(1, 1, 1) else chip.label:SetTextColor(0.55, 0.55, 0.55) end
-    end
-  end
-
   local training = mode == "trainer"
   d.train:SetShown(training)
   d.open:SetShown(not training and ns.HasPet() and family == ns.PetFamily())
@@ -1026,7 +1014,7 @@ local function RefreshDetails()
     if beasts and d.beasts.beasts ~= beasts then d.beasts.beasts, d.beasts.first = beasts, 1 end
     if beasts then PaintBeasts(d.beasts) end
   elseif beasts then
-    text = "You haven't learned this rank. Hover its number to see which beasts teach it."
+    text = "You haven't learned this rank. Hover its square to see which beasts teach it."
   end
   if state == "unlearned" and skill.wild and not beasts then
     text = "You haven't learned this rank. The beast list has none that teaches it."
@@ -1056,14 +1044,14 @@ local function DefaultPick()
   if pick and not pick.auto then return end
   local s = mode == "trainer" and ns.BlizzardSelection(ctx)
   if s then pick = { key = s.key, rank = s.rank } return end
-  for _, tile in ipairs(tiles) do
-    if tile.key then
-      local state = ns.SkillState(ns.SKILLS[tile.key], ctx)
-      if state.state == "ok" then pick = { key = tile.key, rank = state.rank, auto = true } return end
+  for _, branch in ipairs(family.tree.branches) do
+    for _, key in ipairs(branch.lanes) do
+      local rank, ready = ns.BestRank(ns.SKILLS[key], ctx)
+      if ready then pick = { key = key, rank = rank, auto = true } return end
     end
   end
-  local key = tiles[1].key
-  pick = { key = key, rank = ns.SkillState(ns.SKILLS[key], ctx).rank, auto = true }
+  local key = family.tree.branches[1].lanes[1]
+  pick = { key = key, rank = ns.BestRank(ns.SKILLS[key], ctx), auto = true }
 end
 
 function ns.Refresh()
