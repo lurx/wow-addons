@@ -73,7 +73,12 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     BeastTalentsCharDB.learned = BeastTalentsCharDB.learned or {}
     ns.db, ns.charDB = BeastTalentsDB, BeastTalentsCharDB
     if ns.db.eui == nil then ns.db.eui = true end -- only matters while EllesmereUI is loaded
+    if ns.db.tab == nil then ns.db.tab = true end
     ns.StartOptions()
+    -- The Talents window loads the first time it's opened.
+    if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+      EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", ns.StartTab)
+    end
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.OnCombatStart()
   elseif event == "PLAYER_REGEN_ENABLED" then
@@ -83,7 +88,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     -- list can still be half-loaded then; Tick picks up the rest.
     C_Timer.After(0, function()
       if ns.IsPetTrainerOpen() then
-        if ns.IsOpen() then ns.CloseTree() end
+        if ns.IsOpen() and ns.db.auto then ns.CloseTree() end
         ns.OpenTrainer()
       else
         ns.Tick() -- another trainer took over the window: uncover it now

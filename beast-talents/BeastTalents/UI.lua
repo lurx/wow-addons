@@ -4,18 +4,16 @@ local ADDON, ns = ...
 -- open but see-through underneath, because the real clicks have to land there.
 -- Opened with /beast it's a plain window for browsing.
 --
--- It comes in two looks, each a window of its own that is built when first
--- needed: Blizzard's Talents window, and EllesmereUI (see Options.lua).
+-- It comes in three looks, each a window of its own that is built when first
+-- needed: like Blizzard's Talents window, EllesmereUI (see Options.lua), and a wide
+-- one without borders that fills the Beast tab of the Talents window (see Tab.lua).
 -- EllesmereUI's skin can't be taken off a frame again, so switching looks swaps
 -- one window for the other instead of repainting.
 
-local WIDTH = 560
-local EDGE = 8
-local HEAD = 82                    -- title bar, then family dropdown and points
-local GUTTER = 48                  -- "Level 12" labels, inside the first branch
-local BRANCH_HEAD = 76
-local CELL, TIER_H, TILE, CHIP = 62, 58, 40, 24
-local DETAIL_H, BAR_H, FOOT = 104, 34, 24
+-- Sizes that differ between the windows and the tab: SetSizes.
+local WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT
+local BRANCH_HEAD, TILE, CHIP = 76, 40, 24
+local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastCall"
 
 -- Blizzard's own talent square, one frame per state.
@@ -30,16 +28,28 @@ local COLORS = {
 local windows = {}                 -- [look] = { frame, tiles, tierLabels, cards, chips, fonts, eui }
 local W                            -- the look in use, one of the above
 local P                            -- its frame; nil until first opened
+local inTab                        -- W is the one for the Beast tab
 local eui                          -- EllesmereUI's skin functions when W wears its look
 local tiles, tierLabels, cards, chips
 local family, pick                 -- shown family; pick = { key, rank, byPlayer, auto }
 local ctx
-local mode                         -- "trainer", "browse" or nil (closed)
+local mode                         -- "trainer", "browse", "tab" or nil (closed)
 local beside = false               -- trainer mode: Blizzard's list is visible next to the tree
 local reopen                       -- mode to go back to after combat
 local swapping = false             -- one look is being swapped for the other
 
-local function Name(name) return eui and name .. "EUI" or name end
+local function Name(name) return name .. (inTab and "Tab" or eui and "EUI" or "") end
+
+local function SetSizes()
+  if inTab then
+    -- The same places as Blizzard's talents: three columns, a strip above, a bar below.
+    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 1212, 0, 46, 0, 72, 70, 0, 36, 0
+  else
+    -- HEAD is the title bar, then the family dropdown and points. GUTTER makes
+    -- room for the "Level 12" labels inside the first branch.
+    WIDTH, EDGE, HEAD, GUTTER, CELL, TIER_H, DETAIL_H, BAR_H, FOOT = 560, 8, 82, 48, 62, 58, 104, 34, 24
+  end
+end
 
 local function FromTemplate(kind, name, parent, template)
   local ok, frame = pcall(CreateFrame, kind, name, parent, template)
@@ -314,12 +324,13 @@ local function PaintBranch(c, i, n, width, height)
   local info = AtlasInfo("talent-background-hunter")
   local file = info and (info.file or info.filename)
   if file then
-    local part = math.min(width / height / 2.06, 1 / 3)
+    local top = info.topTexCoord + (info.bottomTexCoord - info.topTexCoord) * 0.075 -- under the strip
+    local part = math.min(width / height / 2.2, 1 / 3)
     local mid = n > 1 and 1 / 6 + (i - 1) / (n - 1) * 2 / 3 or 1 / 6
     local span = info.rightTexCoord - info.leftTexCoord
     c.art:SetTexture(file)
     c.art:SetTexCoord(info.leftTexCoord + (mid - part / 2) * span, info.leftTexCoord + (mid + part / 2) * span,
-      info.topTexCoord, info.bottomTexCoord)
+      top, info.bottomTexCoord)
   else
     c.art:SetColorTexture(0.05, 0.05, 0.08, 1)
   end
@@ -345,7 +356,7 @@ StaticPopupDialogs["BEASTTALENTS_COPY_LINK"] = {
 
 local function BuildFooter()
   local credit = Text(P, nil, "RIGHT")
-  credit:SetPoint("BOTTOMRIGHT", -EDGE - 6, 9)
+  credit:SetPoint("BOTTOMRIGHT", inTab and -120 or -EDGE - 6, inTab and 13 or 9)
   credit:SetTextColor(0.55, 0.55, 0.55)
   local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
   credit:SetText("v" .. (version or "?") .. "  ·  Created by Lurx")
@@ -356,35 +367,41 @@ local function BuildFooter()
   support.text:SetText("|TInterface\\Icons\\INV_Drink_04:14|t Support on Ko-fi")
   support.text:SetTextColor(0.4, 0.75, 1)
   support:SetSize(support.text:GetStringWidth() + 4, 16)
-  support:SetPoint("BOTTOMLEFT", EDGE + 6, 7)
+  support:SetPoint("BOTTOMLEFT", inTab and 18 or EDGE + 6, inTab and 11 or 7)
   support:SetScript("OnClick", function() StaticPopup_Show("BEASTTALENTS_COPY_LINK") end)
 end
 
+-- The picked skill. Under the tree, or in the tab as a third column beside it.
 local function BuildDetails()
-  local d = CreateFrame("Frame", nil, P)
-  d:SetHeight(DETAIL_H)
-  d:SetPoint("BOTTOMLEFT", EDGE, FOOT + BAR_H)
-  d:SetPoint("BOTTOMRIGHT", -EDGE, FOOT + BAR_H)
-  if eui then eui.Panel(d, { inset = true }) end
+  local d = inTab and CreateCard() or CreateFrame("Frame", nil, P)
   P.detail = d
-  d.title = Text(d, "GameFontNormal")
-  d.title:SetPoint("TOPLEFT", 14, -9)
-  d.info = Text(d, nil, "RIGHT")
-  d.info:SetPoint("TOPRIGHT", -14, -10)
+  local pad, chipY, descY, whyY = 14, -27, -57, 6
+  if inTab then
+    pad, chipY, descY, whyY = 40, -BRANCH_HEAD - 44, -BRANCH_HEAD - 88, 30
+  else
+    d:SetHeight(DETAIL_H)
+    d:SetPoint("BOTTOMLEFT", EDGE, FOOT + BAR_H)
+    d:SetPoint("BOTTOMRIGHT", -EDGE, FOOT + BAR_H)
+    if eui then eui.Panel(d, { inset = true }) end
+    d.title = Text(d, "GameFontNormal")
+    d.title:SetPoint("TOPLEFT", 14, -9)
+  end
+  d.info = Text(d, inTab and "GameFontHighlight" or nil, inTab and "LEFT" or "RIGHT")
+  if inTab then d.info:SetPoint("TOPLEFT", pad, -BRANCH_HEAD - 16) else d.info:SetPoint("TOPRIGHT", -14, -10) end
   for i = 1, 10 do
     chips[i] = CreateChip(i, d)
-    chips[i]:SetPoint("TOPLEFT", 14 + (i - 1) * (CHIP + 6), -27)
+    chips[i]:SetPoint("TOPLEFT", pad + (i - 1) * (CHIP + 6), chipY)
   end
-  d.desc = Text(d)
-  d.desc:SetPoint("TOPLEFT", 14, -57)
-  d.desc:SetPoint("TOPRIGHT", -14, -57)
-  d.desc:SetHeight(26)
+  d.desc = Text(d, inTab and "GameFontHighlight" or nil)
+  d.desc:SetPoint("TOPLEFT", pad, descY)
+  d.desc:SetPoint("TOPRIGHT", -pad, descY)
+  d.desc:SetHeight(inTab and 150 or 26)
   d.desc:SetJustifyV("TOP")
   d.desc:SetTextColor(0.85, 0.8, 0.65)
-  d.why = Text(d)
-  d.why:SetPoint("BOTTOMLEFT", 14, 6)
-  d.why:SetPoint("BOTTOMRIGHT", -14, 6)
-  d.why:SetHeight(13)
+  d.why = Text(d, inTab and "GameFontHighlight" or nil)
+  d.why:SetPoint("BOTTOMLEFT", pad, whyY)
+  d.why:SetPoint("BOTTOMRIGHT", -pad, whyY)
+  d.why:SetHeight(inTab and 40 or 13)
 
   -- The bar below, with the main button in the middle like Apply Changes.
   local barY = FOOT + (BAR_H - 24) / 2
@@ -425,7 +442,7 @@ local function BuildDropdown()
   local dd = FromTemplate("DropdownButton", nil, P, "WowStyle1DropdownTemplate")
   if not (dd and dd.SetupMenu) then return end
   dd:SetWidth(170)
-  dd:SetPoint("TOPLEFT", eui and EDGE + 6 or 70, -29)
+  dd:SetPoint("TOPLEFT", inTab and 18 or eui and EDGE + 6 or 70, inTab and -9 or -29)
   dd:SetupMenu(function(_, root)
     if root.SetScrollMode then root:SetScrollMode(420) end
     for _, f in ipairs(ns.FAMILIES) do
@@ -442,12 +459,21 @@ end
 -- The dark strip, painting frame and dividers of Blizzard's Talents window.
 local function BuildTalentArt()
   local back = P:CreateTexture(nil, "BACKGROUND", nil, 1)
-  back:SetPoint("TOPLEFT", 4, -22)
-  back:SetPoint("BOTTOMRIGHT", -4, 4)
-  if not Atlas(back, "Talents-Background-c60") then back:SetColorTexture(0.06, 0.05, 0.05, 1) end
+  back:SetPoint("TOPLEFT", inTab and 0 or 4, inTab and 0 or -22)
+  back:SetPoint("BOTTOMRIGHT", inTab and 0 or -4, inTab and 0 or 4)
+  local info = AtlasInfo("Talents-Background-c60")
+  local file = info and (info.file or info.filename)
+  if file then
+    -- In the tab, line up with the same picture behind it, which starts 70 higher.
+    local top = info.topTexCoord + (info.bottomTexCoord - info.topTexCoord) * (inTab and 70 / 701 or 0)
+    back:SetTexture(file)
+    back:SetTexCoord(info.leftTexCoord, info.rightTexCoord, top, info.bottomTexCoord)
+  else
+    back:SetColorTexture(0.06, 0.05, 0.05, 1)
+  end
   -- Above the branches (their own frames), below the squares.
   local over = CreateFrame("Frame", nil, P)
-  over:SetPoint("TOPLEFT", EDGE - 2, -HEAD + 2)
+  over:SetPoint("TOPLEFT", EDGE - 2, inTab and 4 or -HEAD + 2)
   over:SetPoint("BOTTOMRIGHT", -EDGE + 2, FOOT + BAR_H + DETAIL_H - 2)
   over:SetFrameLevel(P:GetFrameLevel() + 4)
   local rim = over:CreateTexture(nil, "ARTWORK")
@@ -455,12 +481,16 @@ local function BuildTalentArt()
   Atlas(rim, "Talents-inner-frame-c60")
   for _, side in ipairs({ "left", "right" }) do
     local t = over:CreateTexture(nil, "ARTWORK", nil, 1)
-    local info = Atlas(t, "Talents-divider-" .. side .. "-c60", 1)
-    if info then t:SetWidth(math.min(info.width, WIDTH / 2 - EDGE)) end
-    t:SetPoint(side == "left" and "RIGHT" or "LEFT", over, "TOP")
+    local art = Atlas(t, "Talents-divider-" .. side .. "-c60", 1)
+    if art then t:SetWidth(math.min(art.width, WIDTH / 2 - EDGE)) end
+    -- The gold line is at the bottom of the picture, below a glow for the strip.
+    t:SetPoint(side == "left" and "BOTTOMRIGHT" or "BOTTOMLEFT", P, "TOP", 0, -HEAD - 6)
   end
-  P.split = over:CreateTexture(nil, "ARTWORK")
-  Atlas(P.split, "Talents-divider-vertical-c60", 1)
+  P.splits = {}
+  for i = 1, 2 do
+    P.splits[i] = over:CreateTexture(nil, "ARTWORK")
+    Atlas(P.splits[i], "Talents-divider-vertical-c60", 1)
+  end
 end
 
 local function BuildPoints()
@@ -474,7 +504,7 @@ local function BuildPoints()
   else
     P.pointsBox = CreateFrame("Frame", nil, P)
     P.pointsBox:SetSize(48, 36)
-    P.pointsBox:SetPoint("TOPRIGHT", -EDGE - 10, -29)
+    P.pointsBox:SetPoint("TOPRIGHT", inTab and -20 or -EDGE - 10, inTab and -5 or -29)
     local box = P.pointsBox:CreateTexture(nil, "ARTWORK")
     box:SetPoint("RIGHT", 4, 0)
     Atlas(box, "Talents-Square-Box-c60", 1)
@@ -484,39 +514,25 @@ local function BuildPoints()
     P.pointsLabel:SetPoint("RIGHT", P.pointsBox, "LEFT", -8, 0)
   end
   P.sub = Text(P)
-  P.sub:SetPoint("TOPLEFT", eui and EDGE + 8 or 72, -57)
+  P.sub:SetPoint("TOPLEFT", inTab and 200 or eui and EDGE + 8 or 72, inTab and -17 or -57)
   P.sub:SetTextColor(0.7, 0.7, 0.7)
 end
 
-local function Build()
-  P = not eui and FromTemplate("Frame", Name("BeastTalentsFrame"), UIParent, "PortraitFrameTemplate") or nil
-  if P then
-    P.titleText = P.TitleContainer and P.TitleContainer.TitleText or P.TitleText
-    P.portraitIcon = P.PortraitContainer and P.PortraitContainer.portrait or P.portrait
-  else
-    P = CreateFrame("Frame", Name("BeastTalentsFrame"), UIParent)
-  end
-  W.frame = P
+-- The window's border, title and X.
+local function BuildWindow()
+  if eui then eui.Shell(P) else BuildTalentArt() end
   if P.CloseButton then P.CloseButton:Hide() end
-  P:SetWidth(WIDTH)
-  -- Above every part of Blizzard's trainer window (its list is HIGH).
-  P:SetFrameStrata("HIGH")
-  P:SetFrameLevel(500)
+  if not P.titleText then
+    P.titleText = Text(P, "GameFontNormal", "CENTER")
+    P.titleText:SetPoint("TOP", 0, -7)
+  end
   P:SetClampedToScreen(true)
-  P:EnableMouse(true)
   P:SetMovable(true)
   P:RegisterForDrag("LeftButton")
   P:SetScript("OnDragStart", function(self)
     if mode == "browse" and not InCombatLockdown() then self:StartMoving() end
   end)
   P:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-  P:Hide()
-  P:SetScript("OnHide", function() if not swapping then ns.OnWindowHidden() end end)
-  if eui then eui.Shell(P) else BuildTalentArt() end
-  if not P.titleText then
-    P.titleText = Text(P, "GameFontNormal", "CENTER")
-    P.titleText:SetPoint("TOP", 0, -7)
-  end
 
   -- Our own X: in Beast Training it presses Blizzard's X, so the game closes it.
   local x = SecureClicker(Name("BeastTalentsClose"), P, "UIPanelCloseButtonNoScripts")
@@ -528,20 +544,53 @@ local function Build()
   end)
   x:SetScript("PostClick", function() ns.CloseTree() end)
   if eui then eui.CloseButton(x) end
+  tinsert(UISpecialFrames, Name("BeastTalentsFrame")) -- Escape closes it
+end
+
+local function Build()
+  P = not eui and not inTab and FromTemplate("Frame", Name("BeastTalentsFrame"), UIParent, "PortraitFrameTemplate") or nil
+  if P then
+    P.titleText = P.TitleContainer and P.TitleContainer.TitleText or P.TitleText
+    P.portraitIcon = P.PortraitContainer and P.PortraitContainer.portrait or P.portrait
+  else
+    P = CreateFrame("Frame", Name("BeastTalentsFrame"), UIParent)
+  end
+  W.frame = P
+  P:SetWidth(WIDTH)
+  P:SetFrameStrata("HIGH")
+  -- Above every part of Blizzard's trainer window (its list is HIGH), and in the
+  -- tab above the effects layer of the talents (HIGH, 4000).
+  P:SetFrameLevel(inTab and 4100 or 500)
+  P:EnableMouse(true)
+  P:EnableMouseWheel(true) -- or the talents underneath would scroll
+  P:Hide()
+  P:SetScript("OnHide", function() if not swapping then ns.OnWindowHidden() end end)
+  if inTab then
+    BuildTalentArt()
+    P:SetScript("OnUpdate", function() ns.PlaceTab() end)
+  else
+    BuildWindow()
+  end
 
   BuildPoints()
   BuildDropdown()
   BuildDetails()
   BuildFooter()
-  tinsert(UISpecialFrames, Name("BeastTalentsFrame")) -- Escape closes it
 end
 
--- Makes the look from the options the current one, building it if it's new.
-local function UseLook()
-  local skin = ns.UseEUI() and ns.eui or nil
-  local look = skin and "eui" or "talents"
+-- Makes the look for a mode the current one, building it if it's new.
+local function UseLook(newMode)
+  local tab = newMode == "tab"
+  local skin = not tab and ns.UseEUI() and ns.eui or nil
+  local look = tab and "tab" or skin and "eui" or "talents"
   if W and W == windows[look] then return end
-  eui = skin
+  if P and P:IsShown() then
+    swapping = true
+    P:Hide()
+    swapping = false
+  end
+  eui, inTab = skin, tab
+  SetSizes()
   local new = windows[look]
   W = new or { tiles = {}, tierLabels = {}, cards = {}, chips = {}, fonts = {}, eui = skin }
   windows[look] = W
@@ -555,10 +604,11 @@ end
 local function Layout()
   local tree = family.tree
   local rows, count = #tree.tiers, #tree.branches
+  local columns = count + (inTab and 1 or 0)
   local n, x = 0, EDGE
   local gap = eui and 6 or 0
-  local plainW = (WIDTH - 2 * EDGE - GUTTER - (count - 1) * gap) / count
-  local cardH = BRANCH_HEAD + rows * TIER_H + 8
+  local plainW = (WIDTH - 2 * EDGE - GUTTER - (columns - 1) * gap) / columns
+  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + rows * TIER_H + 8
   for i, branch in ipairs(tree.branches) do
     local card = cards[i] or CreateCard()
     cards[i] = card
@@ -573,12 +623,12 @@ local function Layout()
     if not eui then
       card.icon:ClearAllPoints()
       card.icon:SetPoint("CENTER", card, "TOPLEFT", cardW / 2 - 55, -36)
-      PaintBranch(card, i, count, cardW, cardH)
+      PaintBranch(card, i, columns, cardW, cardH)
     end
     card:Show()
-    local columns = 1
-    for _, cell in ipairs(branch.cells) do columns = math.max(columns, cell[3]) end
-    local left = gutter + (plainW - columns * CELL) / 2
+    local wide = 1
+    for _, cell in ipairs(branch.cells) do wide = math.max(wide, cell[3]) end
+    local left = gutter + (plainW - wide * CELL) / 2
     for _, cell in ipairs(branch.cells) do
       n = n + 1
       local tile = tiles[n] or CreateTile(n)
@@ -591,11 +641,19 @@ local function Layout()
       tile:Show()
     end
     x = x + cardW + gap
-    if P.split and i == 1 then
-      P.split:SetPoint("TOP", P, "TOPLEFT", x, -HEAD)
-      P.split:SetHeight(cardH)
-      P.split:SetShown(count > 1)
+    local split = P.splits and P.splits[i]
+    if split then
+      split:SetPoint("TOP", P, "TOPLEFT", x, -HEAD)
+      split:SetHeight(cardH)
+      split:SetShown(i < columns)
     end
+  end
+  if inTab then
+    local d = P.detail
+    d:SetSize(plainW, cardH)
+    d:SetPoint("TOPLEFT", x, -HEAD)
+    d.icon:SetPoint("CENTER", d, "TOPLEFT", plainW / 2 - 85, -36)
+    PaintBranch(d, columns, columns, plainW, cardH)
   end
   for i = count + 1, #cards do cards[i].branch = nil; cards[i]:Hide() end
   for i = n + 1, #tiles do tiles[i].key = nil; tiles[i]:Hide() end
@@ -603,12 +661,12 @@ local function Layout()
     local fs = tierLabels[i] or Text(cards[1], nil, "CENTER")
     tierLabels[i] = fs
     fs:ClearAllPoints()
-    fs:SetPoint("CENTER", cards[1], "TOPLEFT", GUTTER / 2 + 6, -BRANCH_HEAD - (i - 0.5) * TIER_H)
+    fs:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 44 or GUTTER / 2 + 6, -BRANCH_HEAD - (i - 0.5) * TIER_H)
     fs:SetText(level and ("Level\n" .. level) or "")
     fs:Show()
   end
   for i = rows + 1, #tierLabels do tierLabels[i]:Hide() end
-  P:SetHeight(HEAD + cardH + gap + DETAIL_H + BAR_H + FOOT)
+  P:SetHeight(HEAD + cardH + gap + DETAIL_H + BAR_H + FOOT) -- in the tab: TAB_H
 end
 
 ---------------------------------------------------------------------------
@@ -676,9 +734,18 @@ local function RefreshDetails()
   local rank = pick.rank
   local state = ns.RankState(skill, rank, ctx)
   local cost, unsure = ns.RankCost(skill, rank, ctx)
-  d.title:SetText(ns.SkillName(skill) .. "  |cffffffffRank " .. rank .. " of " .. #skill.ranks .. "|r")
-  d.info:SetText("Pet level " .. ns.RankLevel(skill, rank, ctx)
-    .. (state == "has" and "" or ("  ·  " .. (unsure and "about " or "") .. cost .. " points")))
+  local rankText = "Rank " .. rank .. " of " .. #skill.ranks
+  local info = "Pet level " .. ns.RankLevel(skill, rank, ctx)
+    .. (state == "has" and "" or ("  ·  " .. (unsure and "about " or "") .. cost .. " points"))
+  if inTab then
+    d.icon:SetTexture(skill.icon)
+    d.points:SetText(ctx.mine and ctx.petRank(skill.key) or 0)
+    d.title:SetText(ns.SkillName(skill))
+    d.info:SetText(rankText .. "  ·  " .. info)
+  else
+    d.title:SetText(ns.SkillName(skill) .. "  |cffffffff" .. rankText .. "|r")
+    d.info:SetText(info)
+  end
   local desc = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(skill.ranks[rank].spell)
   d.desc:SetText(desc or "")
 
@@ -728,12 +795,13 @@ function ns.Refresh()
   P.pointsLabel:SetText(ctx.mine and ctx.free and "Training points" or "")
   P.points:SetText(ctx.mine and ctx.free or "")
   if P.pointsBox then P.pointsBox:SetShown(ctx.mine and ctx.free ~= nil) end
+  if P.titleText then
+    P.titleText:SetText(ctx.mine and "Beast Talents: " .. (UnitName("pet") or family.name) or "Beast Talents")
+  end
   if ctx.mine then
-    P.titleText:SetText("Beast Talents: " .. (UnitName("pet") or family.name))
     P.sub:SetText("Level " .. (ctx.level or "?") .. " " .. family.name
       .. (ctx.total and (", " .. ctx.total .. " points in total") or ""))
   else
-    P.titleText:SetText("Beast Talents")
     P.sub:SetText(ns.HasPet() and "Browsing. Your pet is from another family."
       or ("Browsing. Call a " .. family.name:lower() .. " to see its ranks."))
   end
@@ -768,6 +836,20 @@ local function Place()
   P:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
 end
 
+-- Fills the talents under the tabs of Blizzard's window, at that window's scale.
+-- Runs every frame while the tab is open, so it follows when the window is moved.
+function ns.PlaceTab()
+  if mode ~= "tab" or InCombatLockdown() then return end
+  local area = PlayerSpellsFrame.TalentsFrame.ClassBackground
+  local x, y = area:GetLeft(), area:GetTop()
+  local scale = area:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  if not (x and y) or (P.x == x and P.y == y and P.scale == scale) then return end
+  P.x, P.y, P.scale = x, y, scale
+  P:SetScale(scale)
+  P:ClearAllPoints()
+  P:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+
 function ns.SetBeside(on)
   beside = on
   if mode ~= "trainer" then return end
@@ -776,7 +858,7 @@ function ns.SetBeside(on)
 end
 
 local function Open(newMode, f)
-  UseLook()
+  UseLook(newMode)
   mode, pick, P.x, P.y = newMode, nil, nil, nil
   local icon = f.icon or ICON
   if P.portraitIcon then
@@ -786,6 +868,7 @@ local function Open(newMode, f)
   Layout()
   if P.dropdown then P.dropdown:GenerateMenu() end
   P:Show()
+  ns.PaintTabs(mode == "tab")
 end
 
 function ns.OpenTrainer()
@@ -798,6 +881,19 @@ function ns.OpenTrainer()
   end
   Open("trainer", f)
   ns.SetBeside(false)
+  ns.Refresh()
+end
+
+function ns.OpenTab()
+  if InCombatLockdown() then
+    Say("Beast Talents: Available after combat")
+    return
+  end
+  if not ns.CanOpenTab() then return end
+  local f = ns.PetFamily()
+  if mode == "trainer" then ns.OnWindowHidden() end -- uncover Blizzard's trainer
+  Open("tab", f and f.tree and f or ns.familyById[4])
+  ns.PlaceTab()
   ns.Refresh()
 end
 
@@ -819,16 +915,13 @@ end
 function ns.ApplyLook()
   if not mode or InCombatLockdown() then return end
   local old, wasMode, wasFamily, wasPick, wasBeside = P, mode, family, pick, beside
-  UseLook()
+  UseLook(mode)
   if P == old then
     for _, fs in ipairs(W.fonts) do if eui then eui.Font(fs) end end
     ns.Refresh()
     return
   end
   local left, top = old:GetLeft(), old:GetTop()
-  swapping = true
-  old:Hide()
-  swapping = false
   Open(wasMode, wasFamily)
   pick = wasPick
   if wasMode == "trainer" then
@@ -848,8 +941,11 @@ end
 function ns.OnWindowHidden()
   mode, beside = nil, false
   if ClassTrainerFrame then ClassTrainerFrame:SetAlpha(1) end
+  ns.PaintTabs(false)
   GameTooltip_Hide()
 end
+
+function ns.IsTabOpen() return mode == "tab" end
 
 function ns.Toggle()
   if P and P:IsShown() and mode == "browse" then ns.CloseTree() else ns.OpenBrowser() end
@@ -857,6 +953,10 @@ end
 
 -- Runs a few times a second while the tree is open.
 function ns.Tick()
+  if mode == "tab" then
+    if not ns.CanOpenTab() then ns.CloseTree() else ns.Refresh() end
+    return
+  end
   if mode ~= "trainer" or InCombatLockdown() then return end
   if not ns.IsPetTrainerOpen() then ns.CloseTree() return end
   local f = ns.PetFamily()
@@ -876,7 +976,8 @@ end
 function ns.OnCombatEnd()
   local was = reopen
   reopen = nil
-  if was == "trainer" then ns.OpenTrainer() elseif was == "browse" then ns.OpenBrowser() end
+  if was == "trainer" then ns.OpenTrainer() elseif was == "browse" then ns.OpenBrowser()
+  elseif was == "tab" then ns.OpenTab() end
 end
 
 function ns.IsOpen() return mode ~= nil end

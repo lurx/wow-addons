@@ -19,9 +19,15 @@ local OPTIONS = {
     end,
   },
   {
+    text = "Show a Beast tab in the Talents window",
+    note = function() return "Next to Primary and Secondary. Hunters only." end,
+    get = function() return ns.db.tab end,
+    set = function(on) ns.db.tab = on; ns.UpdateTab() end,
+  },
+  {
     text = "Use the EllesmereUI look",
     note = function()
-      if ns.eui then return "Off: the tree looks like Blizzard's Talents window." end
+      if ns.eui then return "Off: the tree looks like Blizzard's Talents window. The Beast tab always does." end
       if EllesmereUI then
         return "Skinning is turned off in EllesmereUI: Blizzard Skins+ > Window Skins > Third-Party Addons."
       end

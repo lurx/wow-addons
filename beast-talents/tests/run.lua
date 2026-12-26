@@ -33,6 +33,11 @@ function Frame:GetID() return self.id or 0 end
 function Frame:SetAlpha(a) self.alpha = a end
 function Frame:SetScript(n, fn) self.scripts[n] = fn end
 function Frame:GetScript(n) return self.scripts[n] end
+function Frame:HookScript(n, fn)
+  local old = self.scripts[n]
+  self.scripts[n] = function(...) if old then old(...) end; fn(...) end
+end
+function Frame:SetTabSelected(v) self.isSelected = v; self.enabled = not v end
 function Frame:Protected(what) if InCombatLockdown() and self.secure then error("blocked in combat: " .. what) end end
 function Frame:Show() self:Protected("Show"); self.shown = true end
 function Frame:Hide()
@@ -146,6 +151,11 @@ Settings = {
   RegisterAddOnCategory = function(c) Settings.added = c end,
   OpenToCategory = function(id) Settings.opened = id end,
 }
+local class, loadTalents = "HUNTER", nil
+function UnitClass() return "x", class end
+function PlaySound() end
+SOUNDKIT = {}
+EventUtil = { ContinueOnAddOnLoaded = function(_, fn) loadTalents = fn end }
 local withEUI = arg and arg[2] == "eui"
 local skinCallback, looksChanged, plugin
 local skinned = {}
@@ -163,7 +173,7 @@ end
 -- Load -------------------------------------------------------------------
 print = function(...) printed[#printed + 1] = table.concat({ tostringall and "" or "", tostring((...)) }) end
 local ns = {}
-for _, file in ipairs({ "Data", "Logic", "Trainer", "UI", "Options", "Core" }) do
+for _, file in ipairs({ "Data", "Logic", "Trainer", "UI", "Tab", "Options", "Core" }) do
   assert(loadfile("BeastTalents/" .. file .. ".lua"))("BeastTalents", ns)
 end
 
@@ -191,23 +201,23 @@ if withEUI then
   check("window skinned", skinned.Shell, 1)
   check("counter in full", BeastTalentsTile1EUI.count.text, "0/7")
   BeastTalentsTile2EUI:Click()
-  ns.OPTIONS[2].set(false)
+  ns.OPTIONS[3].set(false)
   check("swapped to the talent look", BeastTalentsFrame:IsShown() and not BeastTalentsFrameEUI:IsShown(), true)
   check("still open", ns.IsOpen(), true)
   check("same skill picked", BeastTalentsTile2.sel.shown, true)
   check("saved", BeastTalentsDB.eui, false)
   ns.OpenOptions()
   check("game options", Settings.opened, 1)
-  ns.OPTIONS[2].set(true)
+  ns.OPTIONS[3].set(true)
   check("and back", BeastTalentsFrameEUI:IsShown() and not BeastTalentsFrame:IsShown(), true)
   check("built only once", skinned.Shell, 1)
   ns.OpenOptions()
   check("EllesmereUI options", EllesmereUI.opened, true)
-  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 120)
+  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 160)
   looksChanged()
   -- Switched in combat: the open tree is hidden then, and comes back in the new look.
   fire("PLAYER_REGEN_DISABLED"); combat = true
-  ns.OPTIONS[2].set(false)
+  ns.OPTIONS[3].set(false)
   check("nothing shows in combat", BeastTalentsFrameEUI:IsShown() or BeastTalentsFrame:IsShown(), false)
   combat = false; fire("PLAYER_REGEN_ENABLED")
   check("back in the new look", BeastTalentsFrame:IsShown() and not BeastTalentsFrameEUI:IsShown(), true)
@@ -215,7 +225,7 @@ if withEUI then
   SlashCmdList.BEASTTALENTS("")
   trainerType, ClassTrainerFrame.shown = 3, true
   fire("TRAINER_SHOW")
-  ns.OPTIONS[2].set(true)
+  ns.OPTIONS[3].set(true)
   check("trainer swap", BeastTalentsFrameEUI:IsShown() and ClassTrainerFrame.alpha == 0, true)
   check("in the same place", BeastTalentsFrameEUI.point[4], 16)
   ns.OPTIONS[1].set(false)
@@ -353,6 +363,62 @@ trainerType, pet.family, pet.id = 3, "Boar", 5
 fire("TRAINER_SHOW")
 check("boar keeps Blizzard's window", BeastTalentsFrame:IsShown() or ClassTrainerFrame.alpha ~= 1, false)
 
+-- The Beast tab in Blizzard's Talents window.
 SlashCmdList.BEASTTALENTS("debug")
+ClassTrainerFrame.shown = false
+pet.family, pet.id = "Bear", 4
+PlayerSpellsFrame = new("Frame", nil, UIParent)
+local talents = new("Frame", nil, PlayerSpellsFrame)
+PlayerSpellsFrame.TalentsFrame = talents
+talents.ClassBackground = new("Texture", nil, talents)
+talents.ClassBackground.left, talents.ClassBackground.top = 300, 900
+talents.TabSystem = new("Frame", nil, talents)
+local primary, secondary = new("Button", nil, talents.TabSystem), new("Button", nil, talents.TabSystem)
+talents.TabSystem.tabs = { primary, secondary }
+for _, b in ipairs(talents.TabSystem.tabs) do
+  b.Text = new("FontString", nil, b)
+  b.scripts.OnClick = function(self) primary:SetTabSelected(self == primary); secondary:SetTabSelected(self == secondary) end
+end
+primary:SetTabSelected(true)
+local before = #talents.kids
+class = "MAGE"; loadTalents()
+check("no tab for a mage", #talents.kids, before)
+class = "HUNTER"; loadTalents()
+local beast, back = talents.kids[before + 1], talents.kids[before + 2]
+check("tab shows", beast.text .. tostring(beast.shown), "Beasttrue")
+check("nothing of Blizzard's is secure", talents.secure or PlayerSpellsFrame.secure, nil)
+beast:Click()
+local T = BeastTalentsFrameTab
+check("tree fills the tab", T:IsShown() and T.point[4] == 300 and T.point[5] == 900, true)
+check("tab selected, Blizzard's not", beast.isSelected and primary.alpha == 0 and back.shown, true)
+check("no train button", T.detail.train.shown, false)
+check("can open Beast Training", T.detail.open.shown and T.detail.open.attr.type, "spell")
+talents.ClassBackground.left = 350; T.scripts.OnUpdate(T)
+check("follows the window", T.point[4], 350)
+back:Click()
+check("back to the talents", T:IsShown() or primary.alpha ~= 1 or back.shown or beast.isSelected, false)
+beast:Click(); secondary:Click()
+check("secondary leaves the tab", T:IsShown() or primary.alpha ~= 1, false)
+primary:Click(); beast:Click()
+fire("PLAYER_REGEN_DISABLED"); combat = true
+check("tab hidden in combat", T:IsShown() or primary.alpha ~= 1, false)
+message = nil; beast:Click()
+check("tab says why", message, "Beast Talents: Available after combat")
+combat = false; fire("PLAYER_REGEN_ENABLED")
+check("tab back after combat", T:IsShown(), true)
+-- Beast Training opened from the tab: the normal tree takes over.
+trainerType, ClassTrainerFrame.shown = 3, true
+fire("TRAINER_SHOW")
+check("training window takes over", BeastTalentsFrame:IsShown() and not T:IsShown() and primary.alpha == 1, true)
+beast:Click()
+check("tab again uncovers the trainer", T:IsShown() and not BeastTalentsFrame:IsShown() and ClassTrainerFrame.alpha == 1, true)
+ClassTrainerFrame.shown = false
+settle()
+check("tab stays without the trainer", T:IsShown(), true)
+talents:Hide()
+check("closes with the window", T:IsShown() or ns.IsOpen(), false)
+talents:Show()
+ns.OPTIONS[2].set(false)
+check("tab can be turned off", beast.shown, false)
 realPrint(count .. " checks, " .. fails .. " failed (Forever)")
 os.exit(fails == 0 and 0 or 1)
