@@ -219,7 +219,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     -- list can still be half-loaded then; Tick picks up the rest.
     C_Timer.After(0, function()
       if ns.IsPetTrainerOpen() then
-        if ns.IsOpen() and ns.db.auto then ns.CloseTree() end
+        if ns.IsOpen() and ns.WantsTree() then ns.CloseTree() end
         ns.OpenTrainer()
       else
         ns.Tick() -- another trainer took over the window: uncover it now

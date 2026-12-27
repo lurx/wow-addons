@@ -147,7 +147,8 @@ ns.FAMILIES = {
 ns.familyById = {}
 for _, f in ipairs(ns.FAMILIES) do ns.familyById[f.id] = f end
 
--- Stable masters: { area id of the zone, name, x, y, who may use them: A, H or both }.
+-- Stable masters: { area id of the zone, name, x, y, who may use them: A, H or both,
+-- area id of the town they're in }. Those in capital cities have no town.
 -- From pfQuest by Shagu (https://github.com/shagu/pfQuest, commit 104f356), which has
 -- them from the Vanilla game. Its license:
 --
@@ -173,48 +174,48 @@ for _, f in ipairs(ns.FAMILIES) do ns.familyById[f.id] = f end
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 -- SOFTWARE.
 ns.STABLE_MASTERS = {
-  { 45, "Tharlidun", 73.9, 33.1, "H" }, -- Arathi Highlands
-  { 331, "Maluressian", 36.5, 50.4, "A" }, -- Ashenvale
-  { 331, "Qeeju", 73.4, 61, "H" }, -- Ashenvale
-  { 3, "Greth", 3.7, 47.6, "H" }, -- Badlands
-  { 148, "Jaelysia", 37.4, 44.3, "A" }, -- Darkshore
+  { 45, "Tharlidun", 73.9, 33.1, "H", 321 }, -- Hammerfall, Arathi Highlands
+  { 331, "Maluressian", 36.5, 50.4, "A", 415 }, -- Astranaar, Ashenvale
+  { 331, "Qeeju", 73.4, 61, "H", 431 }, -- Splintertree Post, Ashenvale
+  { 3, "Greth", 3.7, 47.6, "H", 340 }, -- Kargath, Badlands
+  { 148, "Jaelysia", 37.4, 44.3, "A", 442 }, -- Auberdine, Darkshore
   { 1657, "Alassin", 39.3, 10, "A" }, -- Darnassus
-  { 405, "Aboda", 24.9, 68.7, "H" }, -- Desolace
-  { 405, "Shelgrayn", 65.6, 7.8, "A" }, -- Desolace
-  { 1, "Shelby Stoneflint", 47, 52.7, "A" }, -- Dun Morogh
-  { 14, "Shoja'my", 52, 41.8, "H" }, -- Durotar
-  { 10, "Steven Black", 74, 46.1, "A" }, -- Duskwood
-  { 15, "Michael", 66, 45.5, "A" }, -- Dustwallow Marsh
-  { 12, "Erma", 42.9, 65.9, "A" }, -- Elwynn Forest
-  { 357, "Antarius", 31.5, 43.1, "A" }, -- Feralas
-  { 357, "Shyrka Wolfrunner", 74.5, 43.3, "H" }, -- Feralas
-  { 267, "Theodore Mont Claire", 62.3, 19.7, "H" }, -- Hillsbrad Foothills
-  { 267, "Wesley", 50.4, 58.8, "A" }, -- Hillsbrad Foothills
+  { 405, "Aboda", 24.9, 68.7, "H", 2408 }, -- Shadowprey Village, Desolace
+  { 405, "Shelgrayn", 65.6, 7.8, "A", 608 }, -- Nijel's Point, Desolace
+  { 1, "Shelby Stoneflint", 47, 52.7, "A", 131 }, -- Kharanos, Dun Morogh
+  { 14, "Shoja'my", 52, 41.8, "H", 362 }, -- Razor Hill, Durotar
+  { 10, "Steven Black", 74, 46.1, "A", 42 }, -- Darkshire, Duskwood
+  { 15, "Michael", 66, 45.5, "A", 513 }, -- Theramore Isle, Dustwallow Marsh
+  { 12, "Erma", 42.9, 65.9, "A", 87 }, -- Goldshire, Elwynn Forest
+  { 357, "Antarius", 31.5, 43.1, "A", 1116 }, -- Feathermoon Stronghold, Feralas
+  { 357, "Shyrka Wolfrunner", 74.5, 43.3, "H", 1099 }, -- Camp Mojache, Feralas
+  { 267, "Theodore Mont Claire", 62.3, 19.7, "H", 272 }, -- Tarren Mill, Hillsbrad Foothills
+  { 267, "Wesley", 50.4, 58.8, "A", 271 }, -- Southshore, Hillsbrad Foothills
   { 1537, "Ulbrek Firehand", 69.3, 83.6, "A" }, -- Ironforge
-  { 38, "Lina Hearthstove", 34.6, 48.1, "A" }, -- Loch Modan
-  { 215, "Seikwa", 46.8, 60.4, "H" }, -- Mulgore
+  { 38, "Lina Hearthstove", 34.6, 48.1, "A", 144 }, -- Thelsamar, Loch Modan
+  { 215, "Seikwa", 46.8, 60.4, "H", 222 }, -- Bloodhoof Village, Mulgore
   { 1637, "Xon'cha", 70.4, 15, "H" }, -- Orgrimmar
-  { 44, "Penny", 26.8, 46.6, "A" }, -- Redridge Mountains
-  { 1377, "Squire Leoren Mal'derath", 49.3, 36.4, "AH" }, -- Silithus
-  { 130, "Sarah Goode", 43.5, 41.2, "H" }, -- Silverpine Forest
-  { 406, "Gereck", 47.9, 61.4, "H" }, -- Stonetalon Mountains
+  { 44, "Penny", 26.8, 46.6, "A", 69 }, -- Lakeshire, Redridge Mountains
+  { 1377, "Squire Leoren Mal'derath", 49.3, 36.4, "AH", 3425 }, -- Cenarion Hold, Silithus
+  { 130, "Sarah Goode", 43.5, 41.2, "H", 228 }, -- The Sepulcher, Silverpine Forest
+  { 406, "Gereck", 47.9, 61.4, "H", 460 }, -- Sun Rock Retreat, Stonetalon Mountains
   { 1519, "Jenova Stoneshield", 61.5, 17.2, "A" }, -- Stormwind City
   { 1519, "Sylista", 29.6, 51.2, "A" }, -- Stormwind City
-  { 33, "Durik", 31.9, 29.5, "H" }, -- Stranglethorn Vale
-  { 33, "Grimestack", 27.3, 77.2, "AH" }, -- Stranglethorn Vale
-  { 8, "Hekkru", 45.6, 55.2, "H" }, -- Swamp of Sorrows
-  { 440, "Laziphus", 52.3, 28, "AH" }, -- Tanaris
-  { 141, "Seriadne", 56.6, 59.6, "A" }, -- Teldrassil
-  { 17, "Kelsuwa", 45.3, 58.7, "H" }, -- The Barrens
-  { 17, "Reggifuz", 62.2, 39.2, "AH" }, -- The Barrens
-  { 17, "Sikwa", 51.7, 29.7, "H" }, -- The Barrens
-  { 47, "Huntsman Markhor", 79.2, 79.5, "H" }, -- The Hinterlands
-  { 47, "Killium Bouldertoe", 14.4, 45.2, "A" }, -- The Hinterlands
-  { 400, "Awenasa", 45.8, 51.1, "H" }, -- Thousand Needles
+  { 33, "Durik", 31.9, 29.5, "H", 117 }, -- Grom'gol Base Camp, Stranglethorn Vale
+  { 33, "Grimestack", 27.3, 77.2, "AH", 35 }, -- Booty Bay, Stranglethorn Vale
+  { 8, "Hekkru", 45.6, 55.2, "H", 75 }, -- Stonard, Swamp of Sorrows
+  { 440, "Laziphus", 52.3, 28, "AH", 976 }, -- Gadgetzan, Tanaris
+  { 141, "Seriadne", 56.6, 59.6, "A", 186 }, -- Dolanaar, Teldrassil
+  { 17, "Kelsuwa", 45.3, 58.7, "H", 378 }, -- Camp Taurajo, The Barrens
+  { 17, "Reggifuz", 62.2, 39.2, "AH", 392 }, -- Ratchet, The Barrens
+  { 17, "Sikwa", 51.7, 29.7, "H", 380 }, -- The Crossroads, The Barrens
+  { 47, "Huntsman Markhor", 79.2, 79.5, "H", 3317 }, -- Revantusk Village, The Hinterlands
+  { 47, "Killium Bouldertoe", 14.4, 45.2, "A", 348 }, -- Aerie Peak, The Hinterlands
+  { 400, "Awenasa", 45.8, 51.1, "H", 484 }, -- Freewind Post, Thousand Needles
   { 1638, "Bulrug", 45.1, 60.2, "H" }, -- Thunder Bluff
-  { 85, "Morganus", 60, 52.2, "H" }, -- Tirisfal Glades
+  { 85, "Morganus", 60, 52.2, "H", 159 }, -- Brill, Tirisfal Glades
   { 1497, "Anya Maulray", 67.4, 37.6, "H" }, -- Undercity
-  { 40, "Kirk Maxwell", 52.9, 53.1, "A" }, -- Westfall
-  { 11, "Bethaine Flinthammer", 10.5, 59.7, "A" }, -- Wetlands
-  { 618, "Azzleby", 60.4, 37.9, "AH" }, -- Winterspring
+  { 40, "Kirk Maxwell", 52.9, 53.1, "A", 108 }, -- Sentinel Hill, Westfall
+  { 11, "Bethaine Flinthammer", 10.5, 59.7, "A", 150 }, -- Menethil Harbor, Wetlands
+  { 618, "Azzleby", 60.4, 37.9, "AH", 2255 }, -- Everlook, Winterspring
 }

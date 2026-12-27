@@ -147,6 +147,8 @@ local function SecureClicker(name, parent, template)
   return b
 end
 
+ns.SecureClicker = SecureClicker
+
 local function SamePick(a, b) return a and b and a.key == b.key and a.rank == b.rank end
 
 local function Say(text, r, g, b) UIErrorsFrame:AddMessage(text, r or 1, g or 0.82, b or 0) end
@@ -1442,9 +1444,15 @@ local function Open(newMode, f)
   ns.PaintTabs(mode == "tab")
 end
 
+-- The tree takes over Beast Training if the options say so, or if it was cast from the
+-- tracker a moment ago, whose icon always opens the tree.
+local askedAt
+function ns.WantsTree() return ns.db.auto or askedAt ~= nil and GetTime() - askedAt < 5 end
+function ns.AskForTree() askedAt = GetTime(); keepPlan = mode ~= nil end
+
 function ns.OpenTrainer()
   local f = ns.PetFamily()
-  if mode == "trainer" or not f or not ns.db.auto or not ns.IsPetTrainerOpen() then return end
+  if mode == "trainer" or not f or not ns.WantsTree() or not ns.IsPetTrainerOpen() then return end
   if InCombatLockdown() then
     reopen = "trainer"
     Say("Beast Talents: Available after combat")
@@ -1551,7 +1559,7 @@ end
 function ns.OnCombatEnd()
   local was = reopen
   reopen = nil
-  if was == "trainer" then ns.OpenTrainer() elseif was == "browse" then ns.OpenBrowser()
+  if was == "trainer" then askedAt = GetTime(); ns.OpenTrainer() elseif was == "browse" then ns.OpenBrowser()
   elseif was == "tab" then ns.OpenTab() end
 end
 

@@ -105,6 +105,8 @@ end
 
 -- Game -------------------------------------------------------------------
 UIParent = new("Frame")
+local clock = 100
+function GetTime() return clock end
 local combat = false
 function InCombatLockdown() return combat end
 function CreateFrame(kind, name, parent, template)
@@ -928,11 +930,11 @@ C_Map.GetPlayerMapPosition = function() return CreateVector2D(0.5, 0.3) end
 C_Map.GetWorldPosFromMapPos = function(map, v) return map == 331 and 2 or 1, CreateVector2D(map * 1000 + v.x * 1000, v.y * 1000) end
 local zoneWas = zoneText
 zoneText = "zone17"
-check("the Horde's in the Barrens, closest first", hoverStable(), "Stable masters in zone17|Sikwa 51.7, 29.7|Reggifuz 62.2, 39.2|Kelsuwa 45.3, 58.7")
+check("the Horde's in the Barrens, closest first", hoverStable(), "Stable masters in zone17|Sikwa, zone380 51.7, 29.7|Reggifuz, zone392 62.2, 39.2|Kelsuwa, zone378 45.3, 58.7")
 side = "Alliance"
-check("the Alliance's", hoverStable(), "Stable master in zone17|Reggifuz 62.2, 39.2")
+check("the Alliance's", hoverStable(), "Stable master in zone17|Reggifuz, zone392 62.2, 39.2")
 zoneText, playerMap = "zone16", 16
-check("none here: the closest zone", hoverStable(), "No stable master in zone16|The closest is in zone15:|Michael 66, 45.5")
+check("none here: the closest zone", hoverStable(), "No stable master in zone16|The closest is in zone15:|Michael, zone513 66, 45.5")
 playerMap = 331
 C_Map.GetPlayerMapPosition = function() end
 check("no position, no guess", hoverStable(), "No stable master in zone16|Couldn't find a close one from here.")
@@ -940,6 +942,39 @@ zoneText, side = zoneWas, "Horde"
 GameTooltip.SetText, GameTooltip.AddLine, GameTooltip.AddDoubleLine = nil, nil, nil
 Enum = nil
 trackerOption("Max height (a longer list scrolls)").set(480)
+for _, m in ipairs(ns.STABLE_MASTERS) do -- everyone outside the capitals is in a town
+  local city = m[1] == 1657 or m[1] == 1537 or m[1] == 1637 or m[1] == 1519 or m[1] == 1638 or m[1] == 1497
+  check(m[2] .. " has a town", m[6] ~= nil, not city)
+end
+-- The Beast Training icon: a secure button apart from the tracker, only out of combat.
+local icon = K.header.train
+icon.left, icon.top = 700, 650
+icon.scripts.OnEnter(icon)
+local cast = BeastTalentsCast
+check("hover puts the secure button over the icon", cast.shown and cast.secure and cast.point[4] .. " " .. cast.point[5], "700 650")
+check("the tracker isn't locked by it", K.secure or K.header.secure or icon.secure, nil)
+check("it casts", cast.attr.type .. " " .. cast.attr.spell, "spell spell5149")
+cast.scripts.OnLeave(cast)
+check("leaving takes it away", cast.shown, false)
+icon.scripts.OnEnter(icon)
+local function trackerEvent(e) for _, f in ipairs(UIParent.kids) do if f.scripts.OnEvent and f ~= events then f.scripts.OnEvent(f, e) end end end
+trackerEvent("PLAYER_REGEN_DISABLED"); combat, message = true, nil
+check("gone in combat", cast.shown, false)
+icon.scripts.OnEnter(icon); icon:Click(); ns.UpdateTracker()
+check("says so in combat", message, "Beast Talents: Available after combat")
+combat = false
+local petWas = pet; pet = nil
+if ns.IsOpen() then ns.CloseTree() end
+icon.scripts.OnEnter(icon); cast:Click()
+check("without a pet it browses", cast.attr.type == nil and ns.IsOpen(), true)
+ns.CloseTree(); pet = petWas
+local autoWas = ns.db.auto; ns.db.auto = false; clock = clock + 10
+check("auto off: Blizzard's window", ns.WantsTree(), false)
+icon.scripts.OnEnter(icon); cast:Click()
+check("but from the icon it's the tree", ns.WantsTree(), true)
+clock = clock + 10
+check("only that once", ns.WantsTree(), false)
+ns.db.auto = autoWas
 K.bottom = 100
 trackerOption("Grow direction").set("up")
 check("grows up from its bottom", K.point[1] .. K.point[5], "BOTTOMLEFT100")

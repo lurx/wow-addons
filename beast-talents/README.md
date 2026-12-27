@@ -51,7 +51,8 @@ Click **Show zone tracker** at the bottom of the Beast Talents window, or turn o
 - Click the header to fold the list, drag it to move it.
 - The X on the header hides the tracker, also when its position is locked. The same button brings it back.
 - A list longer than **Max height** scrolls with the mouse wheel, also in combat. The bar on the right shows where you are.
-- Hover the stable icon on the header for the stable masters your faction can use in this zone, with their coordinates. If there's none, it shows the zone with the closest one on this continent.
+- Hover the stable icon on the header for the stable masters your faction can use in this zone, with their town and coordinates. If there's none, it shows the zone with the closest one on this continent.
+- Click the Beast Training icon next to it to cast Beast Training and open the tree, even if you kept Blizzard's window in the options. Without a pet out it opens the tree for browsing. In combat it says "Available after combat".
 - An ability leaves the list when you learn it. The list is hidden in zones with nothing for you.
 - Sonic Blast stays listed until you've learned it with the addon on, or have opened Beast Training with a bat out. The game doesn't tell addons about that one any other way.
 

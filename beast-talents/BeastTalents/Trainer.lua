@@ -31,6 +31,10 @@ function ns.SpellName(id, fallback)
   return Read(C_Spell and C_Spell.GetSpellName, id) or fallback
 end
 
+function ns.SpellIcon(id, fallback)
+  return Read(C_Spell and C_Spell.GetSpellTexture, id) or fallback
+end
+
 function ns.SkillName(skill) return ns.SpellName(skill.ranks[1].spell, skill.name) end
 
 -- The beasts that teach a rank, by level, or nil for skills a pet trainer teaches.
@@ -103,7 +107,7 @@ local function PlayerPlace()
 end
 
 -- The stable masters this player can use in the current zone: a list of { zone, name,
--- spot }, closest first. If there are none, it's the ones of the zone with the closest
+-- town, spot }, closest first. If there are none, it's the ones of the zone with the closest
 -- one on this continent, and the second return is false.
 function ns.StableMasters()
   local here, others = {}, {}
@@ -113,7 +117,7 @@ function ns.StableMasters()
   for _, r in ipairs(ns.STABLE_MASTERS) do
     local name = r[5]:find(side) and Read(C_Map and C_Map.GetAreaInfo, r[1])
     if name then
-      local s = { zone = name, name = r[2], spot = r[3] .. ", " .. r[4], distance = math.huge }
+      local s = { zone = name, name = r[2], town = r[6] and Read(C_Map.GetAreaInfo, r[6]), spot = r[3] .. ", " .. r[4], distance = math.huge }
       local map = continent and ZoneMap(name)
       if map then
         local theirs, sx, sy = WorldPlace(map, CreateVector2D(r[3] / 100, r[4] / 100))

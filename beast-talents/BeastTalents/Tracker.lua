@@ -2,9 +2,10 @@ local _, ns = ...
 
 -- The zone tracker: the pet abilities the hunter hasn't learned yet and can learn by
 -- taming in this zone, in a list like the game's quest tracker. Off by default.
--- It only shows text of our own, so it can stay up and change in combat.
+-- It only shows text of our own, so it can stay up and change in combat. The one
+-- secure button, for Beast Training, is kept apart from it (see ArmCaster).
 
-local tracker
+local tracker, caster
 local inCombat = false
 
 -- How it looks: only what the player changed is saved, in ns.db.look.
@@ -136,8 +137,45 @@ local function StableTooltip(self)
     GameTooltip:SetText("No stable master in " .. zone, 1, 0.82, 0)
     GameTooltip:AddLine(list[1] and "The closest is in " .. list[1].zone .. ":" or "Couldn't find a close one from here.", 0.7, 0.7, 0.7)
   end
-  for _, s in ipairs(list) do GameTooltip:AddDoubleLine(s.name, s.spot, 1, 1, 1, 0.7, 0.7, 0.7) end
+  for _, s in ipairs(list) do GameTooltip:AddDoubleLine(s.town and s.name .. ", " .. s.town or s.name, s.spot, 1, 1, 1, 0.7, 0.7, 0.7) end
   GameTooltip:Show()
+end
+
+local function TrainTooltip(self)
+  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  GameTooltip:SetText("Beast Training", 1, 0.82, 0)
+  GameTooltip:AddLine(InCombatLockdown() and "Available after combat" or ns.PetFamily() and "Click to open the tree and train your pet."
+    or "Click to browse the trees. Training needs your pet out.", 0.7, 0.7, 0.7, true)
+  GameTooltip:Show()
+end
+
+-- Only a secure button can cast Beast Training, and one inside the tracker, or anchored
+-- to it, would lock the tracker in combat. So it's a separate, invisible button that is
+-- put over the icon while the mouse is on it, and never in combat.
+local function DisarmCaster()
+  if caster and not InCombatLockdown() then caster:Hide() end
+end
+
+local function ArmCaster(icon)
+  if InCombatLockdown() then return end
+  if not caster then
+    caster = ns.SecureClicker("BeastTalentsCast", UIParent)
+    caster:SetAttribute("spell", ns.SpellName(ns.BEAST_TRAINING, "Beast Training"))
+    caster:SetScript("PostClick", function(self)
+      if self:GetAttribute("type") then ns.AskForTree() else ns.OpenBrowser() end
+    end)
+    caster:SetScript("OnEnter", TrainTooltip)
+    caster:SetScript("OnLeave", function() GameTooltip_Hide(); DisarmCaster() end)
+  end
+  local left, top = icon:GetLeft(), icon:GetTop()
+  if not (left and top) then return end
+  caster:SetAttribute("type", ns.PetFamily() and "spell" or nil) -- without a pet there's nothing to train
+  caster:SetFrameStrata(icon:GetFrameStrata())
+  caster:SetFrameLevel(icon:GetFrameLevel() + 10)
+  caster:SetSize(icon:GetSize())
+  caster:ClearAllPoints()
+  caster:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  caster:Show()
 end
 
 -- Shows the part of the list from a point down, and marks on the right which part it is.
@@ -219,6 +257,21 @@ local function CreateTracker()
   stable.icon:SetTexture("Interface\\Minimap\\Tracking\\StableMaster")
   stable:SetScript("OnEnter", StableTooltip)
   stable:SetScript("OnLeave", GameTooltip_Hide)
+  local train = CreateFrame("Button", nil, header)
+  header.train = train
+  train:SetSize(16, 16)
+  train:SetPoint("RIGHT", stable, "LEFT", -4, 0)
+  train.icon = train:CreateTexture(nil, "ARTWORK")
+  train.icon:SetAllPoints()
+  train.icon:SetTexture(ns.SpellIcon(ns.BEAST_TRAINING, "Interface\\Icons\\Ability_Hunter_BeastCall"))
+  train.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  train:SetScript("OnEnter", function(self) TrainTooltip(self); ArmCaster(self) end)
+  train:SetScript("OnLeave", GameTooltip_Hide)
+  train:SetScript("OnClick", function() -- only in combat: else the click lands on the secure button
+    if InCombatLockdown() then UIErrorsFrame:AddMessage("Beast Talents: Available after combat", 1, 0.82, 0) end
+  end)
+  header.text:SetPoint("RIGHT", train, "LEFT", -4, 0)
+  header.text:SetWordWrap(false)
   header:RegisterForDrag("LeftButton")
   header:SetScript("OnDragStart", function()
     if ns.db.trackerLocked then return end
@@ -367,6 +420,7 @@ local function PaintRow(row, entry)
 end
 
 function ns.UpdateTracker()
+  DisarmCaster() -- the icon may move or go; if it stays under the mouse, that arms it again
   local list, tooHigh = {}, 0
   local hidden = Look("hideCombat") and inCombat or Look("hideInstance") and IsInInstance()
   if ns.db.tracker and not hidden then list, tooHigh = ns.ZoneAbilities() end
@@ -440,6 +494,8 @@ function ns.StartTracker()
   frame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
       inCombat = event == "PLAYER_REGEN_DISABLED"
+      if inCombat then DisarmCaster() -- still allowed: the lock comes right after this
+      elseif tracker and tracker.header.train:IsMouseMotionFocus() then ArmCaster(tracker.header.train) end
       if Look("hideCombat") then ns.UpdateTracker() end
     else
       UpdateSoon()
