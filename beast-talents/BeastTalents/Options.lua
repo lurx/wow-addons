@@ -61,6 +61,19 @@ local OPTIONS = {
     get = function() return ns.db.tracker end,
     set = function(on) ns.db.tracker = on; ns.UpdateTracker() end,
   },
+  {
+    text = "Tracker background",
+    note = function() return "Darkens what's behind the zone tracker, to make it easier to read." end,
+    choices = { { "none", "None" }, { "light", "Light" }, { "dark", "Dark" }, { "solid", "Solid" } },
+    get = function() return ns.db.trackerBack end,
+    set = function(choice) ns.db.trackerBack = choice; ns.UpdateTracker() end,
+  },
+  {
+    text = "Lock the tracker's position",
+    note = function() return "Off: drag its header to move it." end,
+    get = function() return ns.db.trackerLocked == true end,
+    set = function(on) ns.db.trackerLocked = on end,
+  },
 }
 ns.OPTIONS = OPTIONS
 

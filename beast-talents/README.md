@@ -44,9 +44,10 @@ Hunters also get a **Pet** tab in the Talents window, next to Primary and Second
 
 Turn on **Track pet abilities in this zone** in the options to get a list next to the quest tracker: the abilities you haven't learned yet that a beast in your current zone teaches, for every pet family and not just your pet's.
 
-- Each ability lists up to three beasts you can tame, with their level and where most of them are. Hover it for all of them, and for which families can use the ability.
+- Each ability shows its icon, the pet families that can use it, and up to three beasts you can tame, with their level and where most of them are. Hover it for all of them.
 - It only lists beasts up to your own level. The last line says how many more abilities come from beasts above it.
-- Click the header to fold the list, drag it to move it.
+- Click the header to fold the list, drag it to move it. **Lock the tracker's position** in the options keeps it in place.
+- **Tracker background** puts a light, dark or solid background behind it.
 - An ability leaves the list when you learn it. The list is hidden in zones with nothing for you.
 - Sonic Blast stays listed until you've learned it with the addon on, or have opened Beast Training with a bat out. The game doesn't tell addons about that one any other way.
 

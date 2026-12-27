@@ -27,6 +27,9 @@ function Frame:SetFormattedText(...) self.text = string.format(...) end
 function Frame:SetValue(v) self.value = v end
 function Frame:GetParent() return self.parent end
 function Frame:GetText() return self.text end
+function Frame:SetHeight(h) self.height = h end
+function Frame:SetTexture(t) self.texture = t end
+function Frame:SetColorTexture(...) self.color = { ... } end
 function Frame:GetStringHeight() return 12 end
 function Frame:GetStringWidth() return 80 end
 function Frame:GetFrameLevel() return self.level or 1 end
@@ -231,7 +234,7 @@ if withEUI then
   check("built only once", skinned.Shell, 1)
   ns.OpenOptions()
   check("EllesmereUI options", EllesmereUI.opened, true)
-  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 280)
+  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 360)
   ns.OPTIONS[6].set(true)
   check("tracker in the EllesmereUI look", BeastTalentsTracker.shown and BeastTalentsTracker.header.line.shown and not BeastTalentsTracker.header.art.shown, true)
   looksChanged()
@@ -714,6 +717,17 @@ for _, f in ipairs(UIParent.kids) do if f.scripts.OnEvent and f ~= events then f
 settle()
 check("a learned rank leaves the list", entries():find(known.key .. known.rank, 1, true), nil)
 K.rows[1].scripts.OnEnter(K.rows[1])
+check("ability icon", K.rows[1].icon.texture, S[K.rows[1].entry.key].icon)
+check("no background at first", K.back.color[4], 0)
+ns.OPTIONS[7].set("dark")
+check("background", K.back.color[4], 0.6)
+K.left, K.top = 500, 600
+ns.OPTIONS[8].set(true)
+K.header.scripts.OnDragStart(K.header); K.header.scripts.OnDragStop(K.header)
+check("locked stays put", BeastTalentsDB.trackerSpot, nil)
+ns.OPTIONS[8].set(false)
+K.header.scripts.OnDragStart(K.header); K.header.scripts.OnDragStop(K.header)
+check("dragged and saved", BeastTalentsDB.trackerSpot[1] .. " " .. BeastTalentsDB.trackerSpot[2], "500 600")
 hunterLevel = 1; ns.UpdateTracker()
 check("nothing to tame at level 1", entries(), "")
 check("but says there is more", K.shown and K.more.text:find("above your level") ~= nil, true)
@@ -724,14 +738,15 @@ K.header:Click()
 check("folds", K.body.shown == false and K.header.text.text, "Pet Abilities (" .. count60 .. ")")
 K.header:Click()
 combat = true; ns.UpdateTracker(); check("can change in combat", K.shown, true); combat = false
-local most = 0
+local most, petsOf = 0, {}
 for id in pairs((function() local z = {}; for _, ranks in pairs(ns.TAUGHT_BY) do for _, rows in ipairs(ranks) do for _, b in ipairs(rows) do z[b[5]] = true end end end return z end)()) do
   zoneText = "zone" .. id; ns.UpdateTracker()
-  local lines = 0
-  for _, row in ipairs(K.rows) do if row.shown then lines = lines + 1 + select(2, row.text.text:gsub("\n", "")) + 1 end end
-  most = math.max(most, lines)
+  most = math.max(most, K.height)
+  for _, row in ipairs(K.rows) do if row.shown then petsOf[row.entry.key] = row.pets.text end end
 end
-check("never too long", most <= 26 and most > 10, true)
+check("never too long", most > 200 and most < 540, true)
+check("families that can use it", petsOf.claw, "Bear, Bird of Prey, Carrion Bird, Cat, Crab, Raptor, Scorpid")
+check("or the few that can't", petsOf.dash, "All except Bat, Bird of Prey, Carrion Bird, Wind Serpent")
 zoneText = "nowhere"; ns.UpdateTracker()
 check("hidden where nothing is taught", K.shown, false)
 zoneText = "zone148"; ns.UpdateTracker(); check("and back", K.shown, true)

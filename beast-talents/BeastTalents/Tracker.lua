@@ -5,8 +5,10 @@ local _, ns = ...
 -- It only shows text of our own, so it can stay up and change in combat.
 
 local WIDTH = 260
-local BEASTS = 3     -- beasts listed under an ability; its tooltip has them all
-local MAX_LINES = 26 -- of text, so a new hunter's list doesn't fill the screen
+local ICON, TEXT = 26, 36  -- size of an ability's icon, and where the text next to it starts
+local BEASTS = 3           -- beasts listed under an ability; its tooltip has them all
+local MAX_HEIGHT = 480     -- so a new hunter's list doesn't fill the screen
+local BACKGROUND = { none = 0, light = 0.3, dark = 0.6, solid = 0.95 }
 local tracker
 
 -- What can be learned here: { key, rank, beasts = all in this zone, near = those the
@@ -45,17 +47,21 @@ end
 
 local function Title(entry) return ns.SkillName(ns.SKILLS[entry.key]) .. " (Rank " .. entry.rank .. ")" end
 
--- Which families can use a skill, for its tooltip.
+-- Which families can use a skill, in as few words as that takes.
 local function Users(key)
-  local names = {}
+  local can, cannot = {}, {}
   for _, family in ipairs(ns.FAMILIES) do
+    local list = cannot
     for _, branch in ipairs(family.tree.branches) do
       for _, lane in ipairs(branch.lanes) do
-        if lane == key then names[#names + 1] = family.name end
+        if lane == key then list = can end
       end
     end
+    list[#list + 1] = family.name
   end
-  return #names == #ns.FAMILIES and "all families" or table.concat(names, ", ")
+  if #cannot == 0 then return "All families" end
+  if #cannot < #can then return "All except " .. table.concat(cannot, ", ") end
+  return table.concat(can, ", ")
 end
 
 local function RowTooltip(self)
@@ -63,7 +69,7 @@ local function RowTooltip(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   GameTooltip:SetText(Title(entry), 1, 0.82, 0)
   GameTooltip:AddLine("Needs pet level " .. ns.SKILLS[entry.key].ranks[entry.rank].level, 1, 1, 1)
-  GameTooltip:AddLine("For " .. Users(entry.key), 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine("Pets: " .. Users(entry.key), 0.7, 0.7, 0.7, true)
   GameTooltip:AddLine(" ")
   ns.AddBeastTable(self, entry.beasts, RowTooltip)
   GameTooltip:AddLine(ns.BEAST_CREDIT, 0.5, 0.5, 0.5)
@@ -74,12 +80,19 @@ local function CreateRow(i)
   local row = CreateFrame("Frame", nil, tracker.body)
   tracker.rows[i] = row
   row:SetWidth(WIDTH)
-  row.title = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
-  row.title:SetPoint("TOPLEFT", 10, 0)
-  row.title:SetWidth(WIDTH - 10)
-  row.text = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
-  row.text:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
-  row.text:SetWidth(WIDTH - 10)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetPoint("TOPLEFT", 4, 0)
+  row.icon:SetSize(ICON, ICON)
+  row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  local above
+  for _, part in ipairs({ "title", "pets", "text" }) do
+    local fs = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
+    row[part] = fs
+    if above then fs:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2) else fs:SetPoint("TOPLEFT", TEXT, 0) end
+    fs:SetWidth(WIDTH - TEXT)
+    above = fs
+  end
+  row.pets:SetTextColor(0.45, 0.7, 0.9)
   row.text:SetTextColor(0.8, 0.8, 0.8)
   row:EnableMouse(true)
   row:SetMouseClickEnabled(false) -- clicks go through to the world
@@ -105,6 +118,9 @@ local function CreateTracker()
   tracker:SetMovable(true)
   tracker:SetDontSavePosition(true) -- saved with our own settings
   Place()
+  tracker.back = tracker:CreateTexture(nil, "BACKGROUND")
+  tracker.back:SetPoint("TOPLEFT", -8, 6)
+  tracker.back:SetPoint("BOTTOMRIGHT", 8, -8)
 
   local header = CreateFrame("Button", nil, tracker)
   tracker.header = header
@@ -122,8 +138,14 @@ local function CreateTracker()
   header.fold = header:CreateTexture(nil, "ARTWORK")
   header.fold:SetPoint("RIGHT", 1, 0)
   header:RegisterForDrag("LeftButton")
-  header:SetScript("OnDragStart", function() tracker:StartMoving() end)
+  header:SetScript("OnDragStart", function()
+    if ns.db.trackerLocked then return end
+    tracker.moving = true
+    tracker:StartMoving()
+  end)
   header:SetScript("OnDragStop", function()
+    if not tracker.moving then return end
+    tracker.moving = nil
     tracker:StopMovingOrSizing()
     ns.db.trackerSpot = { tracker:GetLeft(), tracker:GetTop() }
     Place()
@@ -135,7 +157,7 @@ local function CreateTracker()
   header:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Pet abilities to learn in " .. (ns.ZoneName() or "this zone"), 1, 0.82, 0)
-    GameTooltip:AddLine("Click to fold or unfold. Drag to move.", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(ns.db.trackerLocked and "Click to fold or unfold." or "Click to fold or unfold. Drag to move.", 0.7, 0.7, 0.7)
     GameTooltip:Show()
   end)
   header:SetScript("OnLeave", GameTooltip_Hide)
@@ -144,13 +166,15 @@ local function CreateTracker()
   tracker.body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
   tracker.body:SetSize(WIDTH, 1)
   tracker.more = tracker.body:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
-  tracker.more:SetWidth(WIDTH - 10)
+  tracker.more:SetWidth(WIDTH - TEXT)
   tracker.more:SetTextColor(0.6, 0.6, 0.6)
 end
 
 -- Its font: EllesmereUI's while that look is on, else the quest tracker's.
 local function SetFont(fs, own)
+  local r, g, b = fs:GetTextColor() -- a font object brings its own color
   fs:SetFontObject(own)
+  if r then fs:SetTextColor(r, g, b) end
   fs:SetJustifyH("LEFT")
   if ns.UseEUI() then ns.eui.Font(fs) end
 end
@@ -164,6 +188,7 @@ function ns.UpdateTracker()
   end
   if not tracker then CreateTracker() end
 
+  tracker.back:SetColorTexture(0, 0, 0, BACKGROUND[ns.db.trackerBack] or 0)
   local header, folded, skin = tracker.header, ns.db.trackerFolded, ns.UseEUI()
   header.art:SetShown(not skin)
   header.line:SetShown(skin)
@@ -173,7 +198,7 @@ function ns.UpdateTracker()
   header.fold:SetAtlas(folded and "ui-questtrackerbutton-secondary-expand" or "ui-questtrackerbutton-secondary-collapse", true)
   tracker.body:SetShown(not folded)
 
-  local shown, lines, y = 0, 0, 0
+  local shown, y = 0, 0
   for i, entry in ipairs(list) do
     local text = {}
     for n = 1, math.min(#entry.near, BEASTS) do
@@ -182,17 +207,17 @@ function ns.UpdateTracker()
         .. (beast.spot and "  |cff999999" .. beast.spot .. "|r" or "")
     end
     if #entry.near > BEASTS then text[#text + 1] = "|cff999999+" .. #entry.near - BEASTS .. " more|r" end
-    lines = lines + 1 + #text
-    if lines > MAX_LINES then break end
-    shown = i
     local row = tracker.rows[i] or CreateRow(i)
     row.entry = entry
-    SetFont(row.title, "ObjectiveTrackerLineFont")
-    SetFont(row.text, "ObjectiveTrackerLineFont")
+    for _, fs in ipairs({ row.title, row.pets, row.text }) do SetFont(fs, "ObjectiveTrackerLineFont") end
+    row.icon:SetTexture(ns.SKILLS[entry.key].icon)
     row.title:SetText(Title(entry))
+    row.pets:SetText(Users(entry.key))
     row.text:SetText(table.concat(text, "\n"))
+    local height = row.title:GetStringHeight() + 2 + row.pets:GetStringHeight() + 2 + row.text:GetStringHeight()
+    if y + height > MAX_HEIGHT then break end
+    shown = i
     row:SetPoint("TOPLEFT", 0, -y)
-    local height = row.title:GetStringHeight() + 2 + row.text:GetStringHeight()
     row:SetHeight(height)
     row:Show()
     y = y + height + 10
@@ -204,7 +229,10 @@ function ns.UpdateTracker()
   if tooHigh > 0 then more[#more + 1] = "+" .. tooHigh .. " from beasts above your level" end
   SetFont(tracker.more, "ObjectiveTrackerLineFont")
   tracker.more:SetText(table.concat(more, "\n"))
-  tracker.more:SetPoint("TOPLEFT", 10, -y)
+  tracker.more:SetPoint("TOPLEFT", TEXT, -y)
+  -- The background covers what shows.
+  local height = #more > 0 and y + tracker.more:GetStringHeight() or y - 10
+  tracker:SetHeight(folded and 26 or 26 + 8 + height)
   tracker:Show()
 end
 
