@@ -95,14 +95,14 @@ ns.SKILLS = {
     { 24488, 24490, 20, 5 }, { 24505, 24514, 30, 15 }, { 24506, 24515, 40, 45 }, { 24507, 24516, 40, 90 } } },
 }
 
--- Pet spell id -> skill key and rank. And the hunter's learn spell ids, as a set.
-ns.bySpell, ns.isLearnSpell = {}, {}
+-- Pet spell id -> skill key and rank. And the same by the hunter's learn spell id.
+ns.bySpell, ns.byLearnSpell = {}, {}
 for key, skill in pairs(ns.SKILLS) do
   skill.key = key
   for rank, r in ipairs(skill.ranks) do
     skill.ranks[rank] = { spell = r[1], learn = r[2], level = r[3], cost = r[4], unsure = r[5] }
     ns.bySpell[r[1]] = { key = key, rank = rank }
-    if r[2] then ns.isLearnSpell[r[2]] = true end
+    if r[2] then ns.byLearnSpell[r[2]] = ns.bySpell[r[1]] end
   end
 end
 

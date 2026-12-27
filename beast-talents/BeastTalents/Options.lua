@@ -55,6 +55,12 @@ local OPTIONS = {
     get = function() return ns.db.views ~= nil end,
     set = function(on) ns.RememberViews(on) end,
   },
+  {
+    text = "Track pet abilities in this zone",
+    note = function() return "A list like the quest tracker: what you can still learn by taming here. Hidden when there's nothing." end,
+    get = function() return ns.db.tracker end,
+    set = function(on) ns.db.tracker = on; ns.UpdateTracker() end,
+  },
 }
 ns.OPTIONS = OPTIONS
 

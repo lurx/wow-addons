@@ -56,17 +56,19 @@ local function IsLearnLine(text)
   return not known
 end
 
-local function OnSystemMessage(text)
+local function OnSystemMessage(text, testing)
   -- In boss fights, keystone runs and PvP the game may hide chat text from addons.
   if (issecretvalue and issecretvalue(text)) or type(text) ~= "string" then return end
   local id, name = text:match("|Hspell:(%d+)[^|]*|h%[(.-)%]|h")
   if not id or not IsLearnLine(text) then return end
-  local ours = ns.isLearnSpell[tonumber(id)]
-  if not ours then -- Sonic Blast's learn spells aren't known, so go by its name
+  local learned = ns.byLearnSpell[tonumber(id)]
+  if not learned then -- Sonic Blast's learn spells aren't known, so go by its name
     local sonic = ns.SkillName(ns.SKILLS.sonicblast)
-    ours = name:sub(1, #sonic) == sonic
+    if name:sub(1, #sonic) ~= sonic then return end
+    learned = { key = "sonicblast", rank = tonumber(name:match("%d+")) }
   end
-  if ours then ShowNotice(text) end
+  if not testing and learned.rank then ns.RememberLearned(learned.key, learned.rank) end
+  ShowNotice(text)
 end
 
 -- A made-up line, to see the notice without learning anything.
@@ -75,7 +77,7 @@ local function TestNotice()
   local line = type(ERR_LEARN_SPELL_S) == "string" and ERR_LEARN_SPELL_S or "You have learned a new spell: %s."
   OnSystemMessage((line:gsub("%%s", function()
     return ("|cff71d5ff|Hspell:%d:0|h[%s]|h|r"):format(id, ns.SkillName(ns.SKILLS.bite))
-  end)))
+  end)), true)
 end
 
 local function Debug()
@@ -146,8 +148,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     ns.db, ns.charDB = BeastTalentsDB, BeastTalentsCharDB
     if ns.db.eui == nil then ns.db.eui = true end -- only matters while EllesmereUI is loaded
     if ns.db.tab == nil then ns.db.tab = true end
+    if ns.db.tracker == nil then ns.db.tracker = false end
     if ns.db.expand == nil then ns.db.expand = "next" end
     ns.StartOptions()
+    if select(2, UnitClass("player")) == "HUNTER" then ns.StartTracker() end
     -- The Talents window loads the first time it's opened.
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
       EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", ns.StartTab)

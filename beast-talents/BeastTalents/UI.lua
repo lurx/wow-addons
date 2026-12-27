@@ -251,6 +251,8 @@ local function AddBeastTable(owner, beasts, redraw)
   t:Show()
 end
 
+ns.AddBeastTable, ns.BEAST_CREDIT = AddBeastTable, CREDIT
+
 local function TileTooltip(self)
   local p = self.pick
   if not p then return end
@@ -1299,6 +1301,7 @@ end
 -- The look was changed in the options (or EllesmereUI changed its colours). An
 -- open tree is swapped on the spot; a closed one picks its look when it opens.
 function ns.ApplyLook()
+  ns.UpdateTracker()
   if not mode or InCombatLockdown() then return end
   local old, wasMode, wasFamily, wasPick, wasBeside = P, mode, family, pick, beside
   UseLook(mode)

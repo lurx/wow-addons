@@ -40,6 +40,16 @@ Hunters also get a **Pet** tab in the Talents window, next to Primary and Second
 - The tab always wears the Talents window's look.
 - Turn it off with **Show a Pet tab in the Talents window** in the options.
 
+## The zone tracker
+
+Turn on **Track pet abilities in this zone** in the options to get a list next to the quest tracker: the abilities you haven't learned yet that a beast in your current zone teaches, for every pet family and not just your pet's.
+
+- Each ability lists up to three beasts you can tame, with their level and where most of them are. Hover it for all of them, and for which families can use the ability.
+- It only lists beasts up to your own level. The last line says how many more abilities come from beasts above it.
+- Click the header to fold the list, drag it to move it.
+- An ability leaves the list when you learn it. The list is hidden in zones with nothing for you.
+- Sonic Blast stays listed until you've learned it with the addon on, or have opened Beast Training with a bat out. The game doesn't tell addons about that one any other way.
+
 ## Looks
 
 - By default the tree looks like Blizzard's Talents window.
@@ -77,7 +87,7 @@ What you expand or collapse by hand lasts until you close the tree. Turn on **Re
 
 ## Install
 
-Copy the `BeastTalents` folder into `World of Warcraft/_forever_/Interface/AddOns/`, then start the game or `/reload`.
+Copy the `BeastTalents` folder into `World of Warcraft/_forever_/Interface/AddOns/`, then start the game. When updating, restart it too: `/reload` misses new files.
 
 ## Reporting a bug
 

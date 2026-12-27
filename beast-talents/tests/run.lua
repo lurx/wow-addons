@@ -27,6 +27,7 @@ function Frame:SetFormattedText(...) self.text = string.format(...) end
 function Frame:SetValue(v) self.value = v end
 function Frame:GetParent() return self.parent end
 function Frame:GetText() return self.text end
+function Frame:GetStringHeight() return 12 end
 function Frame:GetStringWidth() return 80 end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetFrameLevel(l) self.level = l end
@@ -111,6 +112,8 @@ function UnitName() return "Honey" end
 local hunterLevel = 20
 function UnitLevel(unit) if unit == "player" then return hunterLevel end return pet.level end
 C_Map = { GetAreaInfo = function(id) return id ~= 14 and "zone" .. id or nil end } -- 14: a zone this game doesn't have
+local zoneText = "zone148"
+function GetRealZoneText() return zoneText end
 function UnitCreatureFamily() return pet.family, pet.id end
 function IsPlayerSpell(id) return learned[id] == true end
 C_SpellBook = { IsSpellKnown = function(id, bank) return bank == 1 and pet.knows[id] == true end }
@@ -188,7 +191,7 @@ end
 -- Load -------------------------------------------------------------------
 print = function(...) printed[#printed + 1] = table.concat({ tostringall and "" or "", tostring((...)) }) end
 local ns = {}
-for _, file in ipairs({ "Data", "Beasts", "Logic", "Trainer", "UI", "Tab", "Options", "Core" }) do
+for _, file in ipairs({ "Data", "Beasts", "Logic", "Trainer", "UI", "Tab", "Tracker", "Options", "Core" }) do
   assert(loadfile("BeastTalents/" .. file .. ".lua"))("BeastTalents", ns)
 end
 
@@ -228,7 +231,9 @@ if withEUI then
   check("built only once", skinned.Shell, 1)
   ns.OpenOptions()
   check("EllesmereUI options", EllesmereUI.opened, true)
-  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 240)
+  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 280)
+  ns.OPTIONS[6].set(true)
+  check("tracker in the EllesmereUI look", BeastTalentsTracker.shown and BeastTalentsTracker.header.line.shown and not BeastTalentsTracker.header.art.shown, true)
   looksChanged()
   -- Switched in combat: the open tree is hidden then, and comes back in the new look.
   fire("PLAYER_REGEN_DISABLED"); combat = true
@@ -682,6 +687,56 @@ N.scripts.OnUpdate(N, 0.2)
 check("then the next one", N.shown and N.text.text, line(1264745, "Pinch (Rank 1)"))
 N.scripts.OnUpdate(N, 1.1)
 check("then gone", N.shown, false)
+check("learned from chat", ns.IsLearned(ns.byLearnSpell[26185].key, ns.byLearnSpell[26185].rank), true)
+combat = false
+
+-- The zone tracker: off at first, then what this zone still teaches.
+check("no tracker by default", BeastTalentsTracker, nil)
+ns.OPTIONS[6].set(true)
+local K = BeastTalentsTracker
+local function entries()
+  local t = {}
+  for _, row in ipairs(K.rows) do if row.shown then t[#t + 1] = row.entry.key .. row.entry.rank end end
+  return table.concat(t, " ")
+end
+local list, tooHigh = ns.ZoneAbilities()
+check("tracker shows", K.shown and #list > 0, true)
+local known = list[1]
+for _, e in ipairs(list) do
+  check("not learned yet " .. e.key .. e.rank, ns.IsLearned(e.key, e.rank), false)
+  check("tameable first " .. e.key .. e.rank, ns.CanTame(e.near[1]), true)
+  for _, b in ipairs(e.beasts) do check(b.name .. " is here", b.zone, "zone148") end
+end
+check("claw 3 in Darkshore, claw 2 is learned", entries():find("claw2") == nil and ns.IsLearned("claw", 2), true)
+learned[S[known.key].ranks[known.rank].learn] = true
+fire("CHAT_MSG_SYSTEM", "x"); K = BeastTalentsTracker
+for _, f in ipairs(UIParent.kids) do if f.scripts.OnEvent and f ~= events then f.scripts.OnEvent(f, "SPELLS_CHANGED") end end
+settle()
+check("a learned rank leaves the list", entries():find(known.key .. known.rank, 1, true), nil)
+K.rows[1].scripts.OnEnter(K.rows[1])
+hunterLevel = 1; ns.UpdateTracker()
+check("nothing to tame at level 1", entries(), "")
+check("but says there is more", K.shown and K.more.text:find("above your level") ~= nil, true)
+hunterLevel = 60; ns.UpdateTracker()
+check("all in reach at 60", K.more.text, "")
+local count60 = #ns.ZoneAbilities()
+K.header:Click()
+check("folds", K.body.shown == false and K.header.text.text, "Pet Abilities (" .. count60 .. ")")
+K.header:Click()
+combat = true; ns.UpdateTracker(); check("can change in combat", K.shown, true); combat = false
+local most = 0
+for id in pairs((function() local z = {}; for _, ranks in pairs(ns.TAUGHT_BY) do for _, rows in ipairs(ranks) do for _, b in ipairs(rows) do z[b[5]] = true end end end return z end)()) do
+  zoneText = "zone" .. id; ns.UpdateTracker()
+  local lines = 0
+  for _, row in ipairs(K.rows) do if row.shown then lines = lines + 1 + select(2, row.text.text:gsub("\n", "")) + 1 end end
+  most = math.max(most, lines)
+end
+check("never too long", most <= 26 and most > 10, true)
+zoneText = "nowhere"; ns.UpdateTracker()
+check("hidden where nothing is taught", K.shown, false)
+zoneText = "zone148"; ns.UpdateTracker(); check("and back", K.shown, true)
+ns.OPTIONS[6].set(false)
+check("turned off", K.shown, false)
 combat = false; fire("PLAYER_REGEN_ENABLED")
 fire("CHAT_MSG_SYSTEM", line(99999999, ns.SkillName(S.sonicblast) .. " (Rank 2)"))
 check("Sonic Blast goes by name", N.shown, true)

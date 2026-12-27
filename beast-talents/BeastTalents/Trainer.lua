@@ -62,6 +62,28 @@ function ns.CanTame(beast)
   return not level or level >= beast.low
 end
 
+-- The zone the player is in, in the player's language like the zones of ns.Beasts.
+function ns.ZoneName()
+  local zone = Read(GetRealZoneText)
+  return zone ~= "" and zone or nil
+end
+
+-- Whether the hunter has learned a rank. The game tells by the learn spell. Ranks
+-- seen in Beast Training or in the chat line are remembered on top of that, because
+-- Sonic Blast's learn spells aren't known.
+function ns.IsLearned(key, rank)
+  local seen = ns.charDB.learned[key]
+  if seen and seen[rank] then return true end
+  local spell = ns.SKILLS[key].ranks[rank].learn
+  return spell and Read(IsPlayerSpell, spell) == true or false
+end
+
+function ns.RememberLearned(key, rank)
+  local seen = ns.charDB.learned
+  seen[key] = seen[key] or {}
+  seen[key][rank] = true
+end
+
 function ns.IsPetTrainerOpen()
   local f = ClassTrainerFrame
   return f ~= nil and f:IsShown() and Read(C_Trainer and C_Trainer.GetTrainerType) == PET_TRAINER
@@ -163,13 +185,11 @@ function ns.ReadContext(family)
   local ctx = { family = family, mine = petFamily ~= nil and petFamily == family, listed = {}, byIndex = {} }
   ctx.open = ctx.mine and ns.IsPetTrainerOpen()
 
-  local seen = ns.charDB.learned
   if ctx.open then
     ctx.listed, ctx.byIndex = ReadRows()
     -- Every rank in the list is one the hunter has learned: remember it.
     for key, ranks in pairs(ctx.listed) do
-      seen[key] = seen[key] or {}
-      for rank in pairs(ranks) do seen[key][rank] = true end
+      for rank in pairs(ranks) do ns.RememberLearned(key, rank) end
     end
   end
 
@@ -189,11 +209,7 @@ function ns.ReadContext(family)
     end
     return ranks[key]
   end
-  function ctx.learned(key, rank)
-    if seen[key] and seen[key][rank] then return true end
-    local spell = ns.SKILLS[key].ranks[rank].learn
-    return spell and Read(IsPlayerSpell, spell) == true or false
-  end
+  ctx.learned = ns.IsLearned
   return ctx
 end
 
