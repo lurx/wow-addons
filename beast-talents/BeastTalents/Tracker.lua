@@ -654,7 +654,10 @@ function ns.StartTracker()
   frame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
       inCombat = event == "PLAYER_REGEN_DISABLED"
-      if inCombat then DisarmCaster() -- still allowed: the lock comes right after this
+      if inCombat then
+        -- Not through DisarmCaster: the game can report the lock here already, though
+        -- hiding is still allowed until this event is over.
+        if caster then caster:Hide() end
       elseif tracker and tracker.header.train:IsMouseMotionFocus() then ArmCaster(tracker.header.train) end
       if Look("hideCombat") then ns.UpdateTracker() end
       UpdateMini()
