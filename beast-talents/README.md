@@ -62,7 +62,7 @@ The same page sets how it looks:
 - **Background:** opacity, color, and a border with its own size and color.
 - **Header:** its style, text size and color (custom, class color, or EllesmereUI's accent).
 - **Text:** font, outline, two text sizes, and a color each for abilities, pet types, beasts and coordinates. Fonts shared by other addons (LibSharedMedia) are in the list.
-- **Layout:** growing down or up, icon size and spacing.
+- **Layout:** growing down from the header or up from it, icon size and spacing.
 - **Content:** icons, pet types, coordinates, how many beasts per ability, and whether to list or count the ones above your level.
 
 ## Looks

@@ -988,6 +988,23 @@ ns.db.auto = autoWas
 K.bottom = 100
 trackerOption("Grow direction").set("up")
 check("grows up from its bottom", K.point[1] .. K.point[5], "BOTTOMLEFT100")
+check("the header goes to the bottom right away", K.header.point[1], "BOTTOMLEFT")
+check("the list sits on top of it", K.view.point[1] .. K.view.point[3] .. K.view.point[5], "BOTTOMLEFTTOPLEFT8")
+K.header:Click()
+check("folded, it stays where it was", K.header.point[1] .. K.point[1] .. K.point[5], "BOTTOMLEFTBOTTOMLEFT100")
+K.header:Click()
+K.bottom = 140
+K.header.scripts.OnDragStart(K.header); K.header.scripts.OnDragStop(K.header)
+check("dragging saves the bottom", BeastTalentsDB.trackerSpot[2], 140)
+K.bottom, K.top = 100, 620
+trackerOption("Grow direction").set("down")
+check("and back down from the top", K.header.point[1] .. K.point[1] .. K.point[5] .. K.view.point[5], "TOPLEFTTOPLEFT620-8")
+instance = true; trackerOption("Hide in dungeons and raids").set(true)
+trackerOption("Grow direction").set("up")
+check("changed while hidden: the old corner holds", BeastTalentsDB.trackerSpot[2], 620)
+instance = false; ns.UpdateTracker()
+check("until it shows", K.point[1] .. K.point[5], "BOTTOMLEFT100")
+trackerOption("Hide in dungeons and raids").set(false)
 trackerOption("Show ability icons").set(false); trackerOption("Show pet types").set(false)
 check("no icons or pets", K.rows[1].icon.shown or K.rows[1].pets.shown, false)
 trackerOption("Show coordinates").set(false)

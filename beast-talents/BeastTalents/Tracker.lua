@@ -113,9 +113,16 @@ local function CreateRow(i)
   return row
 end
 
--- The saved spot is the corner that stays put: the bottom left if the list grows up.
+-- The list grows down from the header, or up from it.
+local function GrowsUp() return Look("grow") == "up" end
+
+-- The saved spot is the header's outer left corner, which stays put: { x, y, whether
+-- that's the bottom one }. If the direction changed since, UpdateTracker saves the
+-- other corner once the tracker has its size.
 local function Place()
-  local spot, up = ns.db.trackerSpot, Look("grow") == "up"
+  local spot, up = ns.db.trackerSpot, GrowsUp()
+  if spot and spot[3] ~= nil then up = spot[3] end
+  tracker.up = up
   tracker:ClearAllPoints()
   if spot then tracker:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", UIParent, "BOTTOMLEFT", spot[1], spot[2])
   elseif up then tracker:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -320, 260)
@@ -123,8 +130,9 @@ local function Place()
 end
 
 local function SaveSpot()
-  local left, y = tracker:GetLeft(), Look("grow") == "up" and tracker:GetBottom() or tracker:GetTop()
-  if left and y then ns.db.trackerSpot = { left, y } end
+  local left, up = tracker:GetLeft(), GrowsUp()
+  local y = up and tracker:GetBottom() or not up and tracker:GetTop()
+  if left and y then ns.db.trackerSpot = { left, y, up } end
   Place()
 end
 
@@ -210,8 +218,6 @@ local function CreateTracker()
   tracker:SetDontSavePosition(true) -- saved with our own settings
   Place()
   tracker.back = tracker:CreateTexture(nil, "BACKGROUND")
-  tracker.back:SetPoint("TOPLEFT", -8, 6)
-  tracker.back:SetPoint("BOTTOMRIGHT", 8, -8)
   tracker.edges = {}
   for i, corners in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
     local edge = tracker:CreateTexture(nil, "BORDER")
@@ -221,15 +227,12 @@ local function CreateTracker()
 
   local header = CreateFrame("Button", nil, tracker)
   tracker.header = header
-  header:SetPoint("TOPLEFT")
   header.art = header:CreateTexture(nil, "BACKGROUND")
   header.art:SetPoint("LEFT", -10, 0)
   header.art:SetPoint("RIGHT", 10, 0)
   header.art:SetAtlas("UI-QuestTracker-Secondary-Objective-Header", true)
   header.line = header:CreateTexture(nil, "BACKGROUND")
   header.line:SetHeight(1)
-  header.line:SetPoint("BOTTOMLEFT")
-  header.line:SetPoint("BOTTOMRIGHT")
   header.text = header:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerHeaderFont")
   header.text:SetPoint("LEFT", 7, 0)
   header.fold = header:CreateTexture(nil, "ARTWORK")
@@ -303,7 +306,6 @@ local function CreateTracker()
   header:SetScript("OnLeave", GameTooltip_Hide)
 
   tracker.view = CreateFrame("ScrollFrame", nil, tracker)
-  tracker.view:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
   tracker.view:SetScript("OnMouseWheel", function(_, delta) ScrollTo(tracker.scroll - delta * 40) end)
   tracker.bar = tracker:CreateTexture(nil, "ARTWORK")
   tracker.bar:SetWidth(3)
@@ -361,7 +363,21 @@ local function HeaderColor()
   return DEFAULTS.headerColor
 end
 
+-- Puts the header on the side the list grows from, and its line towards the list.
+local function Arrange()
+  local up, header, view, back = GrowsUp(), tracker.header, tracker.view, tracker.back
+  local outer, inner = up and "BOTTOM" or "TOP", up and "TOP" or "BOTTOM"
+  for _, part in ipairs({ header, header.line, view, back }) do part:ClearAllPoints() end
+  header:SetPoint(outer .. "LEFT")
+  header.line:SetPoint(inner .. "LEFT")
+  header.line:SetPoint(inner .. "RIGHT")
+  view:SetPoint(outer .. "LEFT", header, inner .. "LEFT", 0, up and 8 or -8)
+  back:SetPoint("TOPLEFT", -8, up and 8 or 6)
+  back:SetPoint("BOTTOMRIGHT", 8, up and -6 or -8)
+end
+
 local function PaintFrame()
+  Arrange()
   local width, color = Look("width"), Look("backColor")
   tracker:SetWidth(width)
   tracker.back:SetColorTexture(color[1], color[2], color[3], Look("back") / 100)
@@ -469,6 +485,7 @@ function ns.UpdateTracker()
   if folded then tracker.bar:Hide() end
   tracker:SetHeight(folded and headerHeight or headerHeight + 8 + height)
   tracker:Show()
+  if tracker.up ~= GrowsUp() then SaveSpot() end
 end
 
 -- Turns the tracker on or off, from the options, the tree window or its own X.
@@ -553,9 +570,7 @@ ns.TRACKER_OPTIONS = {
         if tracker then Place() end
       end },
     { text = "Reset look", button = true, set = function()
-      local up = Look("grow") == "up"
       ns.db.look = {}
-      if up and tracker then SaveSpot() end
       ns.UpdateTracker()
     end },
   },
@@ -589,11 +604,7 @@ ns.TRACKER_OPTIONS = {
     Color("spotColor", "Coordinates color"),
   },
   { title = "LAYOUT",
-    Part("grow", "Grow direction", { choices = { { "down", "Down" }, { "up", "Up" } }, set = function(value)
-      ns.db.look.grow = value
-      if tracker then SaveSpot() end
-      ns.UpdateTracker()
-    end }),
+    Part("grow", "Grow direction", { choices = { { "down", "Down" }, { "up", "Up (header at the bottom)" } } }),
     Slider("iconSize", "Icon size", 12, 48),
     Slider("gap", "Ability spacing", 0, 30),
     Slider("lineGap", "Line spacing", 0, 10),
