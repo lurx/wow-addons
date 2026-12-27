@@ -68,6 +68,75 @@ function ns.ZoneName()
   return zone ~= "" and zone or nil
 end
 
+-- The game's map of a zone, by the zone's name. nil if this version of the game has none.
+local zoneMaps
+local function ZoneMap(name)
+  if not zoneMaps then
+    local map = Read(C_Map and C_Map.GetBestMapForUnit, "player")
+    local top
+    while map and map > 0 do
+      top = map
+      local info = Read(C_Map.GetMapInfo, map)
+      map = info and info.parentMapID
+    end
+    if not top then return nil end -- not known yet, or in a dungeon without a map
+    zoneMaps = {}
+    for _, info in ipairs(Read(C_Map.GetMapChildrenInfo, top, Enum.UIMapType.Zone, true) or {}) do
+      zoneMaps[info.name] = zoneMaps[info.name] or info.mapID
+    end
+  end
+  return zoneMaps[name]
+end
+
+-- A spot on a zone's map as a place in the world: its continent, and x and y in yards.
+local function WorldPlace(map, spot)
+  local continent, place = Read(C_Map.GetWorldPosFromMapPos, map, spot)
+  if not (continent and place) then return nil end
+  local x, y = Read(place.GetXY, place)
+  if x and y then return continent, x, y end
+end
+
+local function PlayerPlace()
+  local map = Read(C_Map and C_Map.GetBestMapForUnit, "player")
+  local spot = map and Read(C_Map.GetPlayerMapPosition, map, "player")
+  if spot then return WorldPlace(map, spot) end
+end
+
+-- The stable masters this player can use in the current zone: a list of { zone, name,
+-- spot }, closest first. If there are none, it's the ones of the zone with the closest
+-- one on this continent, and the second return is false.
+function ns.StableMasters()
+  local here, others = {}, {}
+  local zone = ns.ZoneName()
+  local side = Read(UnitFactionGroup, "player") == "Horde" and "H" or "A"
+  local continent, x, y = PlayerPlace()
+  for _, r in ipairs(ns.STABLE_MASTERS) do
+    local name = r[5]:find(side) and Read(C_Map and C_Map.GetAreaInfo, r[1])
+    if name then
+      local s = { zone = name, name = r[2], spot = r[3] .. ", " .. r[4], distance = math.huge }
+      local map = continent and ZoneMap(name)
+      if map then
+        local theirs, sx, sy = WorldPlace(map, CreateVector2D(r[3] / 100, r[4] / 100))
+        if theirs == continent then s.distance = math.sqrt((sx - x) ^ 2 + (sy - y) ^ 2) end
+      end
+      if name == zone then here[#here + 1] = s
+      elseif s.distance < math.huge then others[#others + 1] = s end
+    end
+  end
+  local function Closer(a, b)
+    if a.distance ~= b.distance then return a.distance < b.distance end
+    return a.name < b.name
+  end
+  table.sort(here, Closer)
+  if #here > 0 then return here, true end
+  table.sort(others, Closer)
+  local closest = {}
+  for _, s in ipairs(others) do
+    if s.zone == others[1].zone then closest[#closest + 1] = s end
+  end
+  return closest, false
+end
+
 -- Whether the hunter has learned a rank. The game tells by the learn spell. Ranks
 -- seen in Beast Training or in the chat line are remembered on top of that, because
 -- Sonic Blast's learn spells aren't known.

@@ -127,6 +127,36 @@ local function SaveSpot()
   Place()
 end
 
+local function StableTooltip(self)
+  local zone, list, inZone = ns.ZoneName() or "this zone", ns.StableMasters()
+  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  if inZone then
+    GameTooltip:SetText((#list == 1 and "Stable master in " or "Stable masters in ") .. zone, 1, 0.82, 0)
+  else
+    GameTooltip:SetText("No stable master in " .. zone, 1, 0.82, 0)
+    GameTooltip:AddLine(list[1] and "The closest is in " .. list[1].zone .. ":" or "Couldn't find a close one from here.", 0.7, 0.7, 0.7)
+  end
+  for _, s in ipairs(list) do GameTooltip:AddDoubleLine(s.name, s.spot, 1, 1, 1, 0.7, 0.7, 0.7) end
+  GameTooltip:Show()
+end
+
+-- Shows the part of the list from a point down, and marks on the right which part it is.
+local BAR_MIN = 16
+local function ScrollTo(y)
+  local view, bar = tracker.view, tracker.bar
+  local height = view:GetHeight()
+  local range = math.max(tracker.listHeight - height, 0)
+  tracker.scroll = math.max(0, math.min(y, range))
+  view:SetVerticalScroll(tracker.scroll)
+  view:EnableMouseWheel(range > 0) -- else the wheel zooms the camera, as always
+  bar:SetShown(range > 0)
+  if range > 0 then
+    local size = math.max(BAR_MIN, height * height / tracker.listHeight)
+    bar:SetHeight(size)
+    bar:SetPoint("TOPRIGHT", view, "TOPRIGHT", 6, -(height - size) * tracker.scroll / range)
+  end
+end
+
 local function CreateTracker()
   tracker = CreateFrame("Frame", "BeastTalentsTracker", UIParent)
   tracker.rows = {}
@@ -178,6 +208,17 @@ local function CreateTracker()
     GameTooltip:Show()
   end)
   close:SetScript("OnLeave", function(self) self.x:SetAlpha(0.7); GameTooltip_Hide() end)
+  local stable = CreateFrame("Frame", nil, header)
+  header.stable = stable
+  stable:SetSize(18, 18)
+  stable:SetPoint("RIGHT", -38, 0)
+  stable:EnableMouse(true)
+  stable:SetMouseClickEnabled(false) -- clicks and drags go to the header
+  stable.icon = stable:CreateTexture(nil, "ARTWORK")
+  stable.icon:SetAllPoints()
+  stable.icon:SetTexture("Interface\\Minimap\\Tracking\\StableMaster")
+  stable:SetScript("OnEnter", StableTooltip)
+  stable:SetScript("OnLeave", GameTooltip_Hide)
   header:RegisterForDrag("LeftButton")
   header:SetScript("OnDragStart", function()
     if ns.db.trackerLocked then return end
@@ -202,9 +243,13 @@ local function CreateTracker()
   end)
   header:SetScript("OnLeave", GameTooltip_Hide)
 
-  tracker.body = CreateFrame("Frame", nil, tracker)
-  tracker.body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
-  tracker.body:SetSize(1, 1)
+  tracker.view = CreateFrame("ScrollFrame", nil, tracker)
+  tracker.view:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
+  tracker.view:SetScript("OnMouseWheel", function(_, delta) ScrollTo(tracker.scroll - delta * 40) end)
+  tracker.bar = tracker:CreateTexture(nil, "ARTWORK")
+  tracker.bar:SetWidth(3)
+  tracker.body = CreateFrame("Frame", nil, tracker.view)
+  tracker.view:SetScrollChild(tracker.body)
   tracker.more = tracker.body:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
 end
 
@@ -334,29 +379,34 @@ function ns.UpdateTracker()
 
   local headerHeight, folded = PaintFrame(), ns.db.trackerFolded
   tracker.header.text:SetText("Pet Abilities" .. (folded and " (" .. #list .. ")" or ""))
-  tracker.body:SetShown(not folded)
+  tracker.view:SetShown(not folded)
+  local zone = ns.ZoneName()
+  if tracker.zone ~= zone then tracker.zone, tracker.scroll = zone, 0 end
 
-  local shown, y = 0, 0
+  local y = 0
   for i, entry in ipairs(list) do
     local row = tracker.rows[i] or CreateRow(i)
     local height = PaintRow(row, entry)
-    if y + height > Look("maxHeight") and i > 1 then break end
-    shown = i
     row:SetPoint("TOPLEFT", 0, -y)
     row:Show()
     y = y + height + Look("gap")
   end
-  for i = shown + 1, #tracker.rows do tracker.rows[i]:Hide() end
+  for i = #list + 1, #tracker.rows do tracker.rows[i]:Hide() end
 
-  local more, x = {}, Look("icons") and Look("iconSize") + 10 or 10
-  if #list > shown then more[1] = "+" .. #list - shown .. " more to learn here" end
-  if tooHigh > 0 then more[#more + 1] = "+" .. tooHigh .. " from beasts above your level" end
-  tracker.more:SetText(table.concat(more, "\n"))
+  local x = Look("icons") and Look("iconSize") + 10 or 10
+  tracker.more:SetText(tooHigh > 0 and "+" .. tooHigh .. " from beasts above your level" or "")
   Style(tracker.more, "ObjectiveTrackerLineFont", Look("textSize"), Look("spotColor"))
   tracker.more:SetPoint("TOPLEFT", x, -y)
   tracker.more:SetWidth(Look("width") - x)
-  -- The background covers what shows.
-  local height = #more > 0 and y + tracker.more:GetStringHeight() or y - Look("gap")
+  tracker.listHeight = tooHigh > 0 and y + tracker.more:GetStringHeight() or y - Look("gap")
+  -- Longer than allowed: the list scrolls. The background covers what shows.
+  local height = math.min(tracker.listHeight, Look("maxHeight"))
+  tracker.body:SetSize(Look("width"), tracker.listHeight)
+  tracker.view:SetSize(Look("width"), height)
+  tracker.bar:SetColorTexture(unpack(HeaderColor()))
+  tracker.bar:SetAlpha(0.6)
+  ScrollTo(tracker.scroll)
+  if folded then tracker.bar:Hide() end
   tracker:SetHeight(folded and headerHeight or headerHeight + 8 + height)
   tracker:Show()
 end
@@ -431,6 +481,8 @@ ns.TRACKER_OPTIONS = {
       note = function() return "Off: drag its header to move it." end,
       get = function() return ns.db.trackerLocked == true end,
       set = function(on) ns.db.trackerLocked = on end },
+    Slider("maxHeight", "Max height (a longer list scrolls)", 60, 1000, 10),
+    Slider("width", "Width", 180, 500, 5),
     Part("hideCombat", "Hide in combat"),
     Part("hideInstance", "Hide in dungeons and raids"),
     { text = "Reset position", button = true,
@@ -475,8 +527,6 @@ ns.TRACKER_OPTIONS = {
     Color("spotColor", "Coordinates color"),
   },
   { title = "LAYOUT",
-    Slider("width", "Width", 180, 500, 5),
-    Slider("maxHeight", "Max height", 100, 1000, 10),
     Part("grow", "Grow direction", { choices = { { "down", "Down" }, { "up", "Up" } }, set = function(value)
       ns.db.look.grow = value
       if tracker then SaveSpot() end

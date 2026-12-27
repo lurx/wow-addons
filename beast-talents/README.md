@@ -50,16 +50,18 @@ Click **Show zone tracker** at the bottom of the Beast Talents window, or turn o
 - It only lists beasts up to your own level. The last line says how many more abilities come from beasts above it.
 - Click the header to fold the list, drag it to move it.
 - The X on the header hides the tracker, also when its position is locked. The same button brings it back.
+- A list longer than **Max height** scrolls with the mouse wheel, also in combat. The bar on the right shows where you are.
+- Hover the stable icon on the header for the stable masters your faction can use in this zone, with their coordinates. If there's none, it shows the zone with the closest one on this continent.
 - An ability leaves the list when you learn it. The list is hidden in zones with nothing for you.
 - Sonic Blast stays listed until you've learned it with the addon on, or have opened Beast Training with a bat out. The game doesn't tell addons about that one any other way.
 
 The same page sets how it looks:
 
-- **Tracker:** lock or reset its position, hide it in combat or in dungeons and raids, or put its look back to how it came.
+- **Tracker:** its max height and width, lock or reset its position, hide it in combat or in dungeons and raids, or put its look back to how it came.
 - **Background:** opacity, color, and a border with its own size and color.
 - **Header:** its style, text size and color (custom, class color, or EllesmereUI's accent).
 - **Text:** font, outline, two text sizes, and a color each for abilities, pet types, beasts and coordinates. Fonts shared by other addons (LibSharedMedia) are in the list.
-- **Layout:** width, max height, growing down or up, icon size and spacing.
+- **Layout:** growing down or up, icon size and spacing.
 - **Content:** icons, pet types, coordinates, how many beasts per ability, and whether to list or count the ones above your level.
 
 ## Looks
@@ -115,4 +117,4 @@ From this folder, with a checkout of Tamed: `python3 -I tools/beasts.py <Tamed c
 
 ## License
 
-MIT, see [LICENSE](../LICENSE). The beast data is © moody, also MIT.
+MIT, see [LICENSE](../LICENSE). The beast data is © moody, and the stable masters are © Shagu, both also MIT.

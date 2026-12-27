@@ -33,6 +33,9 @@ function Frame:SetTextColor(...) self.textColor = { ... } end
 function Frame:SetSize(w, h) self.width, self.height = w, h end
 function Frame:GetBottom() return self.bottom end
 function Frame:SetHeight(h) self.height = h end
+function Frame:GetHeight() return self.height end
+function Frame:SetVerticalScroll(y) self.offset = y end
+function Frame:EnableMouseWheel(on) self.wheel = on end
 function Frame:SetTexture(t) self.texture = t end
 function Frame:SetColorTexture(...) self.color = { ... } end
 function Frame:GetStringHeight() return 12 end
@@ -869,7 +872,7 @@ check("says when there's nothing to show", message, "Zone tracker is on. Nothing
 zoneText = zone; ns.UpdateTracker()
 SlashCmdList.BEASTTALENTS("")
 K.header:Click()
-check("folds", K.body.shown == false and K.header.text.text, "Pet Abilities (" .. count60 .. ")")
+check("folds", K.view.shown == false and K.header.text.text, "Pet Abilities (" .. count60 .. ")")
 K.header:Click()
 combat = true; ns.UpdateTracker(); check("can change in combat", K.shown, true); combat = false
 -- Every part of the look, through the controls of the options page.
@@ -886,9 +889,57 @@ trackerOption("Custom header color").set({ 0, 0, 1 })
 check("a custom color switches to custom", trackerOption("Header color").get() .. K.header.text.textColor[3], "custom1")
 trackerOption("Width").set(300)
 check("width", K.header.width, 300)
-trackerOption("Max height").set(100)
-check("max height", K.height < 26 + 8 + 100 + 30 and K.more.text:find("more to learn here") ~= nil, true)
-trackerOption("Max height").set(480)
+trackerOption("Max height (a longer list scrolls)").set(100)
+check("max height", K.view.height .. " " .. K.height, "100 134")
+local all, rowsShown = #ns.ZoneAbilities(), 0
+for _, row in ipairs(K.rows) do if row.shown then rowsShown = rowsShown + 1 end end
+check("every ability is in the list", rowsShown, all)
+check("the rest is a scroll away", K.view.wheel and K.bar.shown and K.listHeight > 100, true)
+combat = true
+K.view.scripts.OnMouseWheel(K.view, -1)
+check("scrolls, in combat too", K.view.offset, 40)
+combat = false
+ns.UpdateTracker(); check("an update keeps the place", K.view.offset, 40)
+for _ = 1, 100 do K.view.scripts.OnMouseWheel(K.view, -1) end
+check("stops at the end", K.view.offset, K.listHeight - 100)
+for _ = 1, 100 do K.view.scripts.OnMouseWheel(K.view, 1) end
+check("and at the top", K.view.offset, 0)
+trackerOption("Max height (a longer list scrolls)").set(1000)
+check("no scrolling when it all fits", K.view.wheel or K.bar.shown, false)
+-- Stable masters: this zone's, else the closest zone with one. In this small world a
+-- zone's map is 1000 yards wide and starts at 1000 times its area id.
+local tipLines = {}
+GameTooltip.SetText = function(_, t) tipLines = { t } end
+GameTooltip.AddLine = function(_, t) tipLines[#tipLines + 1] = t end
+GameTooltip.AddDoubleLine = function(_, a, b) tipLines[#tipLines + 1] = a .. " " .. b end
+local function hoverStable() K.header.stable.scripts.OnEnter(K.header.stable); return table.concat(tipLines, "|") end
+local side, playerMap = "Horde", 17
+function UnitFactionGroup() return side end
+Enum = { UIMapType = { Zone = 3 } }
+function CreateVector2D(x, y) return { x = x, y = y, GetXY = function(v) return v.x, v.y end } end
+C_Map.GetBestMapForUnit = function() return playerMap end
+C_Map.GetMapInfo = function(map) return { parentMapID = map ~= 9999 and 9999 or 0 } end
+C_Map.GetMapChildrenInfo = function()
+  local list = {}
+  for _, m in ipairs(ns.STABLE_MASTERS) do list[#list + 1] = { name = "zone" .. m[1], mapID = m[1] } end
+  return list
+end
+C_Map.GetPlayerMapPosition = function() return CreateVector2D(0.5, 0.3) end
+C_Map.GetWorldPosFromMapPos = function(map, v) return map == 331 and 2 or 1, CreateVector2D(map * 1000 + v.x * 1000, v.y * 1000) end
+local zoneWas = zoneText
+zoneText = "zone17"
+check("the Horde's in the Barrens, closest first", hoverStable(), "Stable masters in zone17|Sikwa 51.7, 29.7|Reggifuz 62.2, 39.2|Kelsuwa 45.3, 58.7")
+side = "Alliance"
+check("the Alliance's", hoverStable(), "Stable master in zone17|Reggifuz 62.2, 39.2")
+zoneText, playerMap = "zone16", 16
+check("none here: the closest zone", hoverStable(), "No stable master in zone16|The closest is in zone15:|Michael 66, 45.5")
+playerMap = 331
+C_Map.GetPlayerMapPosition = function() end
+check("no position, no guess", hoverStable(), "No stable master in zone16|Couldn't find a close one from here.")
+zoneText, side = zoneWas, "Horde"
+GameTooltip.SetText, GameTooltip.AddLine, GameTooltip.AddDoubleLine = nil, nil, nil
+Enum = nil
+trackerOption("Max height (a longer list scrolls)").set(480)
 K.bottom = 100
 trackerOption("Grow direction").set("up")
 check("grows up from its bottom", K.point[1] .. K.point[5], "BOTTOMLEFT100")
