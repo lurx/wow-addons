@@ -30,7 +30,7 @@ Every skill except Growl and the passives is learned by taming a beast that has 
 
 The list comes from [Tamed!](https://github.com/moody/Tamed) 2.3.0 by moody (MIT license, included in `Beasts.lua`). You don't need Tamed installed, but it does more: every pet family, map pins, and a finder for your level.
 
-When you learn a rank, the game's own chat line ("You have learned a new spell: ...") also shows on screen for a second, in combat too. In boss fights, keystone runs and PvP the game may hide that line from addons, and then only chat shows it.
+When you learn a rank, the game's own chat line ("You have learned a new spell: ...") also shows on screen for a second. If that was during a fight, it shows once more when the fight is over.
 
 ## The Pet tab
 

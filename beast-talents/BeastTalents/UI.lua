@@ -189,6 +189,22 @@ local COLUMNS = {
 local COLUMN_GAP = 14
 local beastTable
 
+-- A tooltip can hold values the game hides from addons, and then the width of any text
+-- inside it is hidden too. So widths are measured on a text of our own outside of it.
+local ruler
+local function TextWidth(text, font, size, flags)
+  ruler = ruler or CreateFrame("Frame"):CreateFontString(nil, "ARTWORK", "GameTooltipText")
+  if font then ruler:SetFont(font, size, flags) else ruler:SetFontObject("GameTooltipText") end
+  ruler:SetText(text)
+  return math.ceil(ruler:GetStringWidth())
+end
+
+local function TooltipFont(line)
+  local font, size, flags = line:GetFont() -- a skin may have changed it
+  if issecretvalue and (issecretvalue(font) or issecretvalue(size) or issecretvalue(flags)) then return nil end
+  return font, size, flags
+end
+
 local function CreateBeastTable()
   local t = CreateFrame("Frame", nil, GameTooltip)
   t:SetSize(1, 1)
@@ -224,16 +240,16 @@ local function AddBeastTable(owner, beasts, redraw)
       local line = GameTooltip:GetLeftLine(first + i)
       local cell = cells[i] or t:CreateFontString(nil, "ARTWORK", "GameTooltipText")
       cells[i] = cell
-      local font, size, flags = line:GetFont() -- a skin may have changed it
-      if font then cell:SetFont(font, size, flags) end
+      local font, size, flags = TooltipFont(line)
+      if font then cell:SetFont(font, size, flags) else cell:SetFontObject("GameTooltipText") end
+      local text = i == 0 and column.title or column.text(beasts[i])
+      cell:SetText(text)
       if i == 0 then
-        cell:SetText(column.title)
         cell:SetTextColor(0.6, 0.6, 0.6)
       else
-        cell:SetText(column.text(beasts[i]))
         if column.color then cell:SetTextColor(column.color(beasts[i])) else cell:SetTextColor(0.8, 0.8, 0.8) end
       end
-      width = math.max(width, math.ceil(cell:GetStringWidth()))
+      width = math.max(width, TextWidth(text, font, size, flags))
     end
     for i, cell in pairs(cells) do
       cell:SetShown(i <= #beasts)

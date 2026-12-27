@@ -16,7 +16,8 @@ if not FOREVER then
 end
 
 -- When the hunter picks up a pet ability, the game only says so in chat: "You have
--- learned a new spell: [Bite]." The same line is shown on screen for a second.
+-- learned a new spell: [Bite]." The same line is shown on screen for a second, and
+-- once more after the fight if it came during one.
 local NOTICE_TIME = 1
 local notice, waiting = nil, {}
 
@@ -25,7 +26,7 @@ local function ShowNotice(text)
     notice = CreateFrame("Frame", "BeastTalentsNotice", UIParent)
     notice:SetSize(1, 1)
     notice:SetPoint("CENTER", 0, 220)
-    notice:SetFrameStrata("HIGH")
+    notice:SetFrameStrata("DIALOG") -- above other addons' bars and frames
     notice:Hide()
     notice.text = notice:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     notice.text:SetPoint("CENTER")
@@ -56,28 +57,67 @@ local function IsLearnLine(text)
   return not known
 end
 
-local function OnSystemMessage(text, testing)
-  -- In boss fights, keystone runs and PvP the game may hide chat text from addons.
+local function LearnLine(id, name)
+  local line = type(ERR_LEARN_SPELL_S) == "string" and ERR_LEARN_SPELL_S or "You have learned a new spell: %s."
+  return (line:gsub("%%s", function() return ("|cff71d5ff|Hspell:%d:0|h[%s]|h|r"):format(id, name) end))
+end
+
+-- A rank the hunter just learned: remember it and say so, once. The last few are kept
+-- for /beast debug.
+local announced, afterFight = {}, {}
+local function Learned(key, rank, text, source)
+  local id = key .. (rank or "")
+  if announced[id] then return end
+  announced[id] = true
+  if rank then ns.RememberLearned(key, rank) end
+  local log = ns.charDB.log or {}
+  ns.charDB.log = log
+  log[#log + 1] = (date and date("%m-%d %H:%M:%S ") or "") .. id .. " from " .. source .. (InCombatLockdown() and ", in combat" or "")
+  if #log > 10 then table.remove(log, 1) end
+  if InCombatLockdown() then afterFight[#afterFight + 1] = text end
+  ShowNotice(text)
+end
+
+-- The game can hide chat text from addons, so what the hunter knows is compared with
+-- before as well. known: the ranks at login, nil until those are in.
+local known
+local function CheckLearned()
+  if not known then return end
+  for id, r in pairs(ns.byLearnSpell) do
+    if not known[id] and ns.KnowsLearnSpell(r.key, r.rank) then
+      known[id] = true
+      Learned(r.key, r.rank, LearnLine(id, ns.SkillName(ns.SKILLS[r.key])), "spells")
+    end
+  end
+end
+
+local function StartLearned()
+  if known then return end
+  known = {}
+  for id, r in pairs(ns.byLearnSpell) do known[id] = ns.KnowsLearnSpell(r.key, r.rank) or nil end
+end
+
+local function OnSystemMessage(text)
+  C_Timer.After(0.5, CheckLearned)
   if (issecretvalue and issecretvalue(text)) or type(text) ~= "string" then return end
   local id, name = text:match("|Hspell:(%d+)[^|]*|h%[(.-)%]|h")
   if not id or not IsLearnLine(text) then return end
-  local learned = ns.byLearnSpell[tonumber(id)]
-  if not learned then -- Sonic Blast's learn spells aren't known, so go by its name
-    local sonic = ns.SkillName(ns.SKILLS.sonicblast)
-    if name:sub(1, #sonic) ~= sonic then return end
-    learned = { key = "sonicblast", rank = tonumber(name:match("%d+")) }
-  end
-  if not testing and learned.rank then ns.RememberLearned(learned.key, learned.rank) end
-  ShowNotice(text)
+  local r = ns.byLearnSpell[tonumber(id)]
+  if r then Learned(r.key, r.rank, text, "chat") return end
+  -- Sonic Blast's learn spells aren't known, so go by its name.
+  local sonic = ns.SkillName(ns.SKILLS.sonicblast)
+  if name:sub(1, #sonic) == sonic then Learned("sonicblast", tonumber(name:match("%d+")), text, "chat") end
+end
+
+local function AfterFight()
+  CheckLearned()
+  for _, text in ipairs(afterFight) do ShowNotice(text) end
+  afterFight = {}
 end
 
 -- A made-up line, to see the notice without learning anything.
 local function TestNotice()
-  local id = ns.SKILLS.bite.ranks[1].learn
-  local line = type(ERR_LEARN_SPELL_S) == "string" and ERR_LEARN_SPELL_S or "You have learned a new spell: %s."
-  OnSystemMessage((line:gsub("%%s", function()
-    return ("|cff71d5ff|Hspell:%d:0|h[%s]|h|r"):format(id, ns.SkillName(ns.SKILLS.bite))
-  end)), true)
+  ShowNotice(LearnLine(ns.SKILLS.bite.ranks[1].learn, ns.SkillName(ns.SKILLS.bite)))
 end
 
 local function Debug()
@@ -102,6 +142,7 @@ local function Debug()
     print("  happiness and loyalty: not available")
   end
   local s = ns.BlizzardSelection(ctx)
+  for _, line in ipairs(ns.charDB.log or {}) do print("  learned: " .. line) end
   print("  Blizzard selection: " .. (s and (s.key .. " " .. s.rank) or "none"))
 end
 
@@ -133,7 +174,8 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED",
-  "UNIT_PET", "UNIT_PET_TRAINING_POINTS", "UNIT_HAPPINESS", "SPELLS_CHANGED", "PET_BAR_UPDATE", "CHAT_MSG_SYSTEM" }) do
+  "UNIT_PET", "UNIT_PET_TRAINING_POINTS", "UNIT_HAPPINESS", "SPELLS_CHANGED", "PET_BAR_UPDATE", "CHAT_MSG_SYSTEM",
+  "PLAYER_ENTERING_WORLD" }) do
   pcall(frame.RegisterEvent, frame, e)
 end
 
@@ -163,10 +205,13 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     end
   elseif event == "CHAT_MSG_SYSTEM" then
     OnSystemMessage(arg1)
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    C_Timer.After(5, StartLearned) -- the spells are in by then
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.OnCombatStart()
   elseif event == "PLAYER_REGEN_ENABLED" then
     ns.OnCombatEnd()
+    C_Timer.After(1, AfterFight) -- the screen is calmer then
   elseif event == "TRAINER_SHOW" then
     -- Blizzard shows its window on the same event, so look a moment later. The
     -- list can still be half-loaded then; Tick picks up the rest.
@@ -181,6 +226,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "TRAINER_CLOSED" then
     C_Timer.After(0, ns.Tick)
   else
+    if event == "SPELLS_CHANGED" then C_Timer.After(0.5, CheckLearned) end
     RefreshSoon()
   end
 end)

@@ -36,7 +36,11 @@ function Frame:SetHeight(h) self.height = h end
 function Frame:SetTexture(t) self.texture = t end
 function Frame:SetColorTexture(...) self.color = { ... } end
 function Frame:GetStringHeight() return 12 end
-function Frame:GetStringWidth() return 80 end
+function Frame:GetStringWidth()
+  local p = self.parent
+  while p do if p == GameTooltip then error("the game hides the width of texts in a tooltip") end; p = p.parent end
+  return 80
+end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetFrameLevel(l) self.level = l end
 function Frame:GetFrameStrata() return self.strata or "MEDIUM" end
@@ -718,7 +722,26 @@ check("then the next one", N.shown and N.text.text, line(1264745, "Pinch (Rank 1
 N.scripts.OnUpdate(N, 1.1)
 check("then gone", N.shown, false)
 check("learned from chat", ns.IsLearned(ns.byLearnSpell[26185].key, ns.byLearnSpell[26185].rank), true)
-combat = false
+-- After the fight both show once more.
+combat = false; fire("PLAYER_REGEN_ENABLED")
+check("again after the fight", N.shown and N.text.text, line(26185, "Charge"))
+N.scripts.OnUpdate(N, 1.1); check("both", N.shown and N.text.text, line(1264745, "Pinch (Rank 1)"))
+N.scripts.OnUpdate(N, 1.1); fire("PLAYER_REGEN_ENABLED"); check("only once", N.shown, false)
+-- Without a readable chat line, by what the hunter knows.
+fire("PLAYER_ENTERING_WORLD")
+fire("SPELLS_CHANGED"); check("nothing new at login", N.shown, false)
+local hiddenLine = {}
+function issecretvalue(v) return rawequal(v, hiddenLine) end
+combat = true
+learned[S.bite.ranks[2].learn] = true
+fire("CHAT_MSG_SYSTEM", hiddenLine)
+issecretvalue = nil
+check("hidden chat line, still noticed", N.shown and N.text.text, line(S.bite.ranks[2].learn, "spell17253"))
+N.scripts.OnUpdate(N, 1.1)
+fire("CHAT_MSG_SYSTEM", line(S.bite.ranks[2].learn, "Bite")); check("not twice", N.shown, false)
+combat = false; fire("PLAYER_REGEN_ENABLED"); check("after the fight too", N.shown, true)
+N.scripts.OnUpdate(N, 1.1)
+check("kept for the bug report", BeastTalentsCharDB.log[#BeastTalentsCharDB.log]:find("bite2 from spells, in combat") ~= nil, true)
 
 -- The zone tracker: off at first, then what this zone still teaches.
 check("no tracker by default", BeastTalentsTracker, nil)
@@ -850,8 +873,8 @@ trackerOption("Track pet abilities in this zone").set(false)
 check("turned off", K.shown, false)
 combat = false; fire("PLAYER_REGEN_ENABLED")
 fire("CHAT_MSG_SYSTEM", line(99999999, ns.SkillName(S.sonicblast) .. " (Rank 2)"))
-check("Sonic Blast goes by name", N.shown, true)
-N.scripts.OnUpdate(N, 1.1)
+check("Sonic Blast goes by name", ns.IsLearned("sonicblast", 2), true)
+for _ = 1, 5 do N.scripts.OnUpdate(N, 1.1) end
 issecretvalue = function() return true end
 fire("CHAT_MSG_SYSTEM", line(26185, "Charge"))
 check("a hidden line is left alone", N.shown, false)

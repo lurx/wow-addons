@@ -71,11 +71,15 @@ end
 -- Whether the hunter has learned a rank. The game tells by the learn spell. Ranks
 -- seen in Beast Training or in the chat line are remembered on top of that, because
 -- Sonic Blast's learn spells aren't known.
-function ns.IsLearned(key, rank)
-  local seen = ns.charDB.learned[key]
-  if seen and seen[rank] then return true end
+local function KnowsLearnSpell(key, rank)
   local spell = ns.SKILLS[key].ranks[rank].learn
   return spell and Read(IsPlayerSpell, spell) == true or false
+end
+ns.KnowsLearnSpell = KnowsLearnSpell
+
+function ns.IsLearned(key, rank)
+  local seen = ns.charDB.learned[key]
+  return seen and seen[rank] or KnowsLearnSpell(key, rank)
 end
 
 function ns.RememberLearned(key, rank)
