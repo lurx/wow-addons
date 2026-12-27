@@ -146,6 +146,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     ns.db, ns.charDB = BeastTalentsDB, BeastTalentsCharDB
     if ns.db.eui == nil then ns.db.eui = true end -- only matters while EllesmereUI is loaded
     if ns.db.tab == nil then ns.db.tab = true end
+    if ns.db.expand == nil then ns.db.expand = "next" end
     ns.StartOptions()
     -- The Talents window loads the first time it's opened.
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then

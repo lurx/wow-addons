@@ -180,7 +180,8 @@ if withEUI then
     RegisterSkin = function(_, fn) skinCallback = function() fn(S) end end,
     RegisterPlugin = function(_, spec) plugin = spec end,
     OpenPlugin = function() EllesmereUI.opened = true; return true end,
-    Widgets = { SectionHeader = function() return nil, 30 end, Toggle = function() return nil, 40 end },
+    Widgets = { SectionHeader = function() return nil, 30 end, Toggle = function() return nil, 40 end,
+      Dropdown = function(_, _, _, _, names, get, _, order) assert(names[get()] and #order == 4); return nil, 40 end },
   }
 end
 
@@ -213,7 +214,7 @@ if withEUI then
   check("EllesmereUI window", BeastTalentsFrameEUI:IsShown(), true)
   check("talent window not built", BeastTalentsFrame, nil)
   check("window skinned", skinned.Shell, 1)
-  check("level in the corner", BeastTalentsTile3EUI.need.text, 20)
+  check("level in the corner", BeastTalentsTile2EUI.need.text, 1)
   BeastTalentsTile2EUI:Click()
   ns.OPTIONS[3].set(false)
   check("swapped to the talent look", BeastTalentsFrame:IsShown() and not BeastTalentsFrameEUI:IsShown(), true)
@@ -227,7 +228,7 @@ if withEUI then
   check("built only once", skinned.Shell, 1)
   ns.OpenOptions()
   check("EllesmereUI options", EllesmereUI.opened, true)
-  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 160)
+  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 240)
   looksChanged()
   -- Switched in combat: the open tree is hidden then, and comes back in the new look.
   fire("PLAYER_REGEN_DISABLED"); combat = true
@@ -330,10 +331,51 @@ end
 local function tile(key, rank) return find("", key, rank or 1) end
 
 -- Browse without a pet: nothing trainable, everything still shows.
+-- Squares of the ranks that show for a skill, like "2" or "1 2 3".
+local function ranksOf(look, key)
+  local t = {}
+  for rank in ipairs(ns.SKILLS[key].ranks) do local b = find(look, key, rank); if b and b.shown then t[#t + 1] = rank end end
+  return table.concat(t, " ")
+end
+local function toggle(key)
+  for _, b in ipairs(ns.testFrame().kids) do if b.key == key and b.shown then return b end end
+end
+ns.testFrame = function() return BeastTalentsFrameTab and BeastTalentsFrameTab:IsShown() and BeastTalentsFrameTab or BeastTalentsFrame end
 local bear = pet
 pet = nil
 SlashCmdList.BEASTTALENTS("")
 check("browse opens", BeastTalentsFrame:IsShown(), true)
+check("one square per bear skill", shownTiles(""), 13)
+check("the first rank without a pet", ranksOf("", "growl") .. ranksOf("", "swipe"), "11")
+check("no arrow on a lone square", tile("growl").arrow.shown, false)
+toggle("growl"):Click()
+check("growl expands alone", ranksOf("", "growl") .. "/" .. ranksOf("", "claw"), "1 2 3 4 5 6 7/1")
+tile("growl", 5):Click()
+toggle("growl"):Click()
+check("and collapses", ranksOf("", "growl"), "1")
+check("the pick goes to the square left", tile("growl").sel.shown, true)
+toggle("claw"):Click()
+SlashCmdList.BEASTTALENTS(""); SlashCmdList.BEASTTALENTS("")
+check("opens folded again", ranksOf("", "claw"), "1")
+-- Remembered views: kept when the tree closes, for each family on its own.
+toggle("claw"):Click()
+ns.OPTIONS[5].set(true)
+SlashCmdList.BEASTTALENTS(""); SlashCmdList.BEASTTALENTS("")
+check("view remembered", ranksOf("", "claw"), "1 2 3 4 5 6 7 8")
+ns.ShowFamily(ns.familyById[2])
+check("not for another family", ranksOf("", "claw"), "1")
+ns.ShowFamily(ns.familyById[4])
+check("and back", ranksOf("", "claw"), "1 2 3 4 5 6 7 8")
+check("saved by family", BeastTalentsDB.views[4].claw, true)
+ns.OPTIONS[5].set(false)
+check("turning it off keeps the open tree", ranksOf("", "claw") .. tostring(BeastTalentsDB.views), "1 2 3 4 5 6 7 8nil")
+SlashCmdList.BEASTTALENTS(""); SlashCmdList.BEASTTALENTS("")
+check("but forgets it when closed", ranksOf("", "claw"), "1")
+ns.OPTIONS[4].set("trainer")
+check("trainer-taught only", ranksOf("", "growl") .. "/" .. ranksOf("", "claw") .. "/" .. ranksOf("", "fire"), "1 2 3 4 5 6 7/1/1 2 3 4")
+toggle("growl"):Click()
+check("folded by hand", ranksOf("", "growl"), "1")
+ns.OPTIONS[4].set("all")
 check("a square for every bear rank", shownTiles(""), rankCount(ns.familyById[4]))
 -- Growl: a square per rank at its own level, 6 per level, straight below each other.
 for rank, level in ipairs({ 1, 10, 20, 30, 40, 50, 60 }) do
@@ -375,9 +417,27 @@ check("claw 2 and 3 are trainable", tile("claw", 2).frame.atlas == GREEN and til
 check("claw 4 needs a level", tile("claw", 4).frame.atlas, LOCKED)
 check("the way to the next rank lights up", tile("claw", 2).arrow.lit and not tile("claw", 3).arrow.lit, true)
 check("swipe is locked", tile("swipe").frame.atlas, LOCKED)
-check("suggests growl 3", ns.BestRank(S.growl, ns.ReadContext(ns.familyById[4])), 3)
+check("next is claw 2", ns.NextRank(S.claw, ns.ReadContext(ns.familyById[4])), 2)
+ns.OPTIONS[4].set("next")
+check("only the next ranks", ranksOf("", "claw") .. ranksOf("", "bite") .. ranksOf("", "growl"), "211")
+ns.OPTIONS[4].set("ready")
+check("expands what can be trained now", ranksOf("", "claw") .. "/" .. ranksOf("", "swipe"), "1 2 3 4 5 6 7 8/1")
+ns.OPTIONS[4].set("next")
+check("next rank at its own level", tile("claw", 2).point[5], -82 - 7 * 6)
+do
+  local c = { mine = true, level = 20, petRank = function() return 0 end, learned = function(_, rank) return rank == 3 end }
+  check("a trainable rank goes before one never learned", ns.NextRank(S.bite, c), 3)
+end
 check("swipe is off", ns.RankState(S.swipe, 1, ns.ReadContext(ns.familyById[4])), "unlearned")
 check("train ready for Blizzard's own pick", BeastTalentsTrain.enabled, true)
+
+-- Collapsed: training a rank brings up the next one.
+tile("claw", 2):Click(); drawRows(); settle()
+BeastTalentsTrain:Click(); settle()
+check("trained claw 2", bought, S.claw.ranks[2].spell)
+check("claw 3 is next", ranksOf("", "claw"), "3")
+check("and picked, but not armed", tile("claw", 3).sel.shown and not BeastTalentsTrain.enabled, true)
+ns.OPTIONS[4].set("all")
 
 -- Pick and train a visible rank.
 tile("claw", 3):Click()

@@ -37,6 +37,24 @@ local OPTIONS = {
     get = function() return ns.db.eui end,
     set = function(on) ns.db.eui = on; ns.ApplyLook() end,
   },
+  {
+    text = "When the tree opens, show",
+    note = function() return "The arrow under an ability shows all its ranks, or only the next one." end,
+    choices = {
+      { "next", "The next rank of each ability" },
+      { "trainer", "All ranks of trainer-taught abilities" },
+      { "ready", "All ranks of abilities I can train now" },
+      { "all", "All ranks of every ability" },
+    },
+    get = function() return ns.db.expand end,
+    set = function(choice) ns.db.expand = choice; ns.ResetExpanded() end,
+  },
+  {
+    text = "Remember my last view",
+    note = function() return "Keeps what you expand or collapse, for each pet family. Picking another start above clears it." end,
+    get = function() return ns.db.views ~= nil end,
+    set = function(on) ns.RememberViews(on) end,
+  },
 }
 ns.OPTIONS = OPTIONS
 
@@ -57,15 +75,28 @@ local function BuildGamePage()
   title:SetText("Beast Talents")
   local rows = {}
   for i, o in ipairs(OPTIONS) do
-    local check = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
-    check:SetPoint("TOPLEFT", 14, -44 - (i - 1) * 54)
-    check:SetScript("OnClick", function(self) o.set(self:GetChecked() and true or false) end)
     local label = body:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    label:SetPoint("LEFT", check, "RIGHT", 4, 0)
     label:SetText(o.text)
+    local check, menu
+    if o.choices then
+      label:SetPoint("TOPLEFT", 20, -52 - (i - 1) * 54)
+      menu = CreateFrame("DropdownButton", nil, body, "WowStyle1DropdownTemplate")
+      menu:SetWidth(270)
+      menu:SetPoint("LEFT", label, "RIGHT", 12, 0)
+      menu:SetupMenu(function(_, root)
+        for _, choice in ipairs(o.choices) do
+          root:CreateRadio(choice[2], function() return o.get() == choice[1] end, function() o.set(choice[1]) end)
+        end
+      end)
+    else
+      check = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+      check:SetPoint("TOPLEFT", 14, -44 - (i - 1) * 54)
+      check:SetScript("OnClick", function(self) o.set(self:GetChecked() and true or false) end)
+      label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+    end
     local note = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 36, 4)
-    rows[i] = { check = check, label = label, note = note, option = o }
+    note:SetPoint("TOPLEFT", 50, -72 - (i - 1) * 54)
+    rows[i] = { check = check, menu = menu, label = label, note = note, option = o }
   end
   local open = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
   open:SetSize(160, 24)
@@ -91,8 +122,12 @@ local function BuildGamePage()
     for _, row in ipairs(rows) do
       local o = row.option
       local on = not o.enabled or o.enabled()
-      row.check:SetChecked(o.get() and on)
-      row.check:SetEnabled(on)
+      if row.menu then
+        row.menu:GenerateMenu() -- its text follows the setting
+      else
+        row.check:SetChecked(o.get() and on)
+        row.check:SetEnabled(on)
+      end
       row.label:SetAlpha(on and 1 or 0.5)
       row.note:SetText(o.note())
     end
@@ -122,7 +157,13 @@ local function BuildEUIPage()
         local _, h = widgets:SectionHeader(parent, "GENERAL", y)
         y = y - h
         for _, o in ipairs(OPTIONS) do
-          _, h = widgets:Toggle(parent, o.text, y, o.get, o.set)
+          if o.choices then
+            local names, order = {}, {}
+            for i, choice in ipairs(o.choices) do names[choice[1]], order[i] = choice[2], choice[1] end
+            _, h = widgets:Dropdown(parent, o.text, y, names, o.get, o.set, order)
+          else
+            _, h = widgets:Toggle(parent, o.text, y, o.get, o.set)
+          end
           y = y - h
         end
         return math.abs(y)

@@ -11,12 +11,13 @@ local ADDON, ns = ...
 -- one window for the other instead of repainting.
 
 -- Sizes that differ between the windows and the tab: SetSizes.
-local WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT
+local WIDTH, EDGE, HEAD, DETAIL_H, BAR_H, FOOT
 local TILE, LANE, STEP             -- a square, the width of a skill's lane, the height of one pet level
 local BRANCH_HEAD = 76
 local TOP = 6                      -- from a branch's heading to level 1
 local ARROW = 9                    -- the least room an arrow needs between two squares
 local MAX_LEVEL = 60
+local TOGGLE = 13                  -- the button under a lane that expands or collapses it
 local CARE_H = 24                  -- the pet's happiness and loyalty, under the training points
 local TAB_H = 631                  -- the talents, from under the tabs down to the bottom bar
 local BEAST_ROWS, BEAST_H = 7, 28    -- the list of beasts in the tab
@@ -30,15 +31,16 @@ local SQUARE = {
 }
 local COLORS = { has = { 1, 0.82, 0 }, ok = { 0.1, 1, 0.1 }, off = { 0.7, 0.7, 0.7 }, locked = { 0.6, 0.6, 0.6 } }
 
-local windows = {}                 -- [look] = { frame, tiles, levelLabels, cards, fonts, eui }
+local windows = {}                 -- [look] = { frame, tiles, toggles, cards, fonts, eui }
 local W                            -- the look in use, one of the above
 local P                            -- its frame; nil until first opened
 local inTab                        -- W is the one for the Pet tab
 local eui                          -- EllesmereUI's skin functions when W wears its look
-local tiles, levelLabels, cards
+local tiles, toggles, cards
 local petFamily                    -- family of the last pet seen out
 local family, pick                 -- shown family; pick = { key, rank, auto }
 local ctx
+local expanded = {}                -- skills opened or folded by hand: [family id][key] = true or false
 local mode                         -- "trainer", "browse", "tab" or nil (closed)
 local beside = false               -- trainer mode: Blizzard's list is visible next to the tree
 local reopen                       -- mode to go back to after combat
@@ -49,13 +51,12 @@ local function Name(name) return name .. (inTab and "Tab" or eui and "EUI" or ""
 local function SetSizes()
   if inTab then
     -- The same places as Blizzard's talents: three columns, a strip above, a bar below.
-    WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT = 1212, 0, 46 + CARE_H, 0, 0, 36, 0
+    WIDTH, EDGE, HEAD, DETAIL_H, BAR_H, FOOT = 1212, 0, 46 + CARE_H, 0, 36, 0
     TILE, LANE, STEP = 28, 50, 6.8
   else
     -- HEAD is the title bar, then the family dropdown and points, then
-    -- happiness and loyalty. GUTTER makes room for the "Level 10" labels inside
-    -- the first branch.
-    WIDTH, EDGE, HEAD, GUTTER, DETAIL_H, BAR_H, FOOT = 712, 8, 82 + CARE_H, 40, 76, 34, 24
+    -- happiness and loyalty.
+    WIDTH, EDGE, HEAD, DETAIL_H, BAR_H, FOOT = 672, 8, 82 + CARE_H, 76, 34, 24
     TILE, LANE, STEP = 26, 46, 6
   end
 end
@@ -383,6 +384,62 @@ local function PaintArrow(arrow, lit)
     local scale = math.min(1, ARROW / info.height)
     arrow.head:SetSize(info.width * scale, info.height * scale)
   end
+end
+
+-- Whether a skill shows all its ranks, or only the next one. Unless the player
+-- opened or folded it, that's up to the option.
+local function IsExpanded(key)
+  local view = (ns.db.views or expanded)[family.id]
+  if view and view[key] ~= nil then return view[key] end
+  local skill, option = ns.SKILLS[key], ns.db.expand
+  if option == "ready" then return (select(2, ns.NextRank(skill, ctx))) end
+  return option == "all" or option == "trainer" and not skill.wild
+end
+
+local function SetExpanded(key, on)
+  local views = ns.db.views or expanded
+  views[family.id] = views[family.id] or {}
+  views[family.id][key] = on
+end
+
+-- Another starting view was picked: show it, without what was changed by hand.
+function ns.ResetExpanded()
+  expanded = {}
+  if ns.db.views then ns.db.views = {} end
+  ns.Refresh()
+end
+
+-- With saved views, what's opened or folded by hand is kept for each family.
+function ns.RememberViews(on)
+  if on then ns.db.views = expanded else expanded, ns.db.views = ns.db.views or {}, nil end
+end
+
+local function ToggleTooltip(self)
+  local skill = ns.SKILLS[self.key]
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText(ns.SkillName(skill), 1, 0.82, 0)
+  if ctx.mine then
+    GameTooltip:AddLine("Your pet has rank " .. ctx.petRank(self.key) .. " of " .. #skill.ranks .. ".", 1, 1, 1)
+  end
+  GameTooltip:AddLine(IsExpanded(self.key) and "Click to show only the next rank." or "Click to show all ranks.", 0.7, 0.7, 0.7)
+  GameTooltip:Show()
+end
+
+-- The small arrow under a lane that shows all ranks of its skill, or folds them.
+local function CreateToggle()
+  local b = CreateFrame("Button", nil, P)
+  b:SetSize(TILE, TOGGLE)
+  b.arrow = b:CreateTexture(nil, "ARTWORK")
+  b.arrow:SetPoint("CENTER")
+  b.arrow:SetAlpha(0.7)
+  b:SetScript("OnClick", function(self)
+    SetExpanded(self.key, not IsExpanded(self.key))
+    GameTooltip_Hide()
+    ns.Refresh()
+  end)
+  b:SetScript("OnEnter", function(self) self.arrow:SetAlpha(1); ToggleTooltip(self) end)
+  b:SetScript("OnLeave", function(self) self.arrow:SetAlpha(0.7); GameTooltip_Hide() end)
+  return b
 end
 
 -- One branch of the tree. Talent look: its slice of the hunter talent painting,
@@ -845,9 +902,9 @@ local function UseLook(newMode)
   eui, inTab = skin, tab
   SetSizes()
   local new = windows[look]
-  W = new or { tiles = {}, levelLabels = {}, cards = {}, fonts = {}, eui = skin }
+  W = new or { tiles = {}, toggles = {}, cards = {}, fonts = {}, eui = skin }
   windows[look] = W
-  tiles, levelLabels, cards = W.tiles, W.levelLabels, W.cards
+  tiles, toggles, cards = W.tiles, W.toggles, W.cards
   P = W.frame
   if not new then Build() end
 end
@@ -859,23 +916,28 @@ local function CenterHeading(card, width)
   card.icon:SetPoint("CENTER", card, "TOPLEFT", (width - 36 - 15 - nameW) / 2 + 18, -36)
 end
 
--- Lays out one family's tree: a card per branch, and in it a lane per skill, with a
--- square for every rank at the height of the pet level it needs. The levels run
--- evenly from 1 at the top to 60 at the bottom.
+-- The ranks that show: all of an expanded skill, or else only the next one.
+local function ShownRanks(key)
+  if IsExpanded(key) then return 1, #ns.SKILLS[key].ranks end
+  local rank = ns.NextRank(ns.SKILLS[key], ctx)
+  return rank, rank
+end
+
+-- Lays out one family's tree: a card per branch, and in it a lane per skill, with
+-- each square at the height of the pet level it needs. The levels run evenly from
+-- 1 at the top to 60 at the bottom.
 local function Layout()
   local tree = family.tree
   local count = #tree.branches
   local columns = count + (inTab and 1 or 0)
-  local n, x = 0, EDGE
+  local n, lanes, x = 0, 0, EDGE
   local gap = eui and 6 or 0
-  local plainW = (WIDTH - 2 * EDGE - GUTTER - (columns - 1) * gap) / columns
+  local cardW = (WIDTH - 2 * EDGE - (columns - 1) * gap) / columns
   local levelTop = -BRANCH_HEAD - TOP -- the top of a square for level 1
-  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + TOP + (MAX_LEVEL - 1) * STEP + TILE + 8
+  local cardH = inTab and TAB_H - HEAD - BAR_H or BRANCH_HEAD + TOP + (MAX_LEVEL - 1) * STEP + TILE + TOGGLE + 4
   for i, branch in ipairs(tree.branches) do
     local card = cards[i] or CreateCard()
     cards[i] = card
-    local gutter = i == 1 and GUTTER or 0
-    local cardW = plainW + gutter
     card.branch = branch
     card:SetSize(cardW, cardH)
     card:ClearAllPoints()
@@ -892,18 +954,20 @@ local function Layout()
       PaintBranch(card, i, columns, cardW, cardH)
     end
     card:Show()
-    local labels = i == 1 and (inTab and 64 or GUTTER) or 0
-    local left = labels + (cardW - labels - #branch.lanes * LANE) / 2 + (LANE - TILE) / 2
+    local left = (cardW - #branch.lanes * LANE) / 2 + (LANE - TILE) / 2
     for lane, key in ipairs(branch.lanes) do
       local above -- the square of the rank before, and its height
       local aboveY
-      for rank, r in ipairs(ns.SKILLS[key].ranks) do
+      local ranks = ns.SKILLS[key].ranks
+      local first, last = ShownRanks(key)
+      local tileX = left + (lane - 1) * LANE
+      for rank = first, last do
         n = n + 1
         local tile = tiles[n] or CreateTile(n)
         tiles[n] = tile
         tile.pick = { key = key, rank = rank }
         tile:SetFrameLevel(P:GetFrameLevel() + 8)
-        local tileX, y = left + (lane - 1) * LANE, levelTop - (r.level - 1) * STEP
+        local y = levelTop - (ranks[rank].level - 1) * STEP
         -- Two ranks for the same level: the later one goes right below.
         if above then y = math.min(y, aboveY - TILE - ARROW) end
         tile:ClearAllPoints()
@@ -918,6 +982,18 @@ local function Layout()
         end
         above, aboveY = tile, y
       end
+      if #ranks > 1 then
+        lanes = lanes + 1
+        local toggle = toggles[lanes] or CreateToggle()
+        toggles[lanes] = toggle
+        toggle.key = key
+        toggle:SetFrameLevel(P:GetFrameLevel() + 8)
+        toggle:ClearAllPoints()
+        toggle:SetPoint("TOPLEFT", card, "TOPLEFT", tileX, aboveY - TILE - 1)
+        Atlas(toggle.arrow, IsExpanded(key) and "minimal-scrollbar-arrow-top" or "minimal-scrollbar-arrow-bottom")
+        toggle.arrow:SetSize(12, 8)
+        toggle:Show()
+      end
     end
     x = x + cardW + gap
     local split = P.splits and P.splits[i]
@@ -929,24 +1005,32 @@ local function Layout()
   end
   if inTab then
     local d = P.detail
-    d:SetSize(plainW, cardH)
+    d:SetSize(cardW, cardH)
     d:SetPoint("TOPLEFT", x, -HEAD)
-    d.width = plainW
-    CenterHeading(d, plainW)
-    PaintBranch(d, columns, columns, plainW, cardH)
+    d.width = cardW
+    CenterHeading(d, cardW)
+    PaintBranch(d, columns, columns, cardW, cardH)
   end
   for i = count + 1, #cards do cards[i].branch = nil; cards[i]:Hide() end
   for i = n + 1, #tiles do tiles[i].pick = nil; tiles[i]:Hide(); tiles[i].arrow:Hide() end
-  for i = 1, MAX_LEVEL / 10 + 1 do
-    if not levelLabels[i] then
-      local level = math.max((i - 1) * 10, 1)
-      levelLabels[i] = Text(cards[1], nil, "CENTER")
-      levelLabels[i]:SetPoint("CENTER", cards[1], "TOPLEFT", inTab and 40 or GUTTER / 2 + 4,
-        levelTop - (level - 1) * STEP - TILE / 2)
-      levelLabels[i]:SetText("Level\n" .. level)
+  for i = lanes + 1, #toggles do toggles[i]:Hide() end
+  P:SetHeight(HEAD + cardH + gap + DETAIL_H + BAR_H + FOOT) -- in the tab: TAB_H
+end
+
+-- Lays the tree out again when it shows other ranks than before: another family, a
+-- skill expanded or collapsed, or a rank trained.
+local function UpdateLayout()
+  local shown = { family.id }
+  for _, branch in ipairs(family.tree.branches) do
+    for _, key in ipairs(branch.lanes) do
+      local first, last = ShownRanks(key)
+      shown[#shown + 1] = first .. "-" .. last
     end
   end
-  P:SetHeight(HEAD + cardH + gap + DETAIL_H + BAR_H + FOOT) -- in the tab: TAB_H
+  shown = table.concat(shown, " ")
+  if W.shown == shown then return end
+  W.shown = shown
+  Layout()
 end
 
 ---------------------------------------------------------------------------
@@ -1050,12 +1134,12 @@ local function DefaultPick()
   if s then pick = { key = s.key, rank = s.rank } return end
   for _, branch in ipairs(family.tree.branches) do
     for _, key in ipairs(branch.lanes) do
-      local rank, ready = ns.BestRank(ns.SKILLS[key], ctx)
+      local rank, ready = ns.NextRank(ns.SKILLS[key], ctx)
       if ready then pick = { key = key, rank = rank, auto = true } return end
     end
   end
   local key = family.tree.branches[1].lanes[1]
-  pick = { key = key, rank = ns.BestRank(ns.SKILLS[key], ctx), auto = true }
+  pick = { key = key, rank = ns.NextRank(ns.SKILLS[key], ctx), auto = true }
 end
 
 function ns.Refresh()
@@ -1067,7 +1151,11 @@ function ns.Refresh()
     if f ~= family then ns.ShowFamily(f) return end
   end
   ctx = ns.ReadContext(family)
+  UpdateLayout()
   DefaultPick()
+  -- The details are always for a square that shows.
+  local first, last = ShownRanks(pick.key)
+  if pick.rank < first or pick.rank > last then pick = { key = pick.key, rank = first, auto = pick.auto } end
   RefreshTiles()
   RefreshDetails()
 
@@ -1095,7 +1183,6 @@ local function UseFamily(f)
   if P.portraitIcon then
     if not (SetPortraitToTexture and pcall(SetPortraitToTexture, P.portraitIcon, icon)) then P.portraitIcon:SetTexture(icon) end
   end
-  Layout()
   if P.dropdown then P.dropdown:GenerateMenu() end
 end
 
@@ -1233,6 +1320,7 @@ end
 -- However the window went away, Blizzard's must never stay invisible.
 function ns.OnWindowHidden()
   mode, beside = nil, false
+  if not reopen then expanded = {} end -- the next visit starts from the option (or the saved view)
   if ClassTrainerFrame then ClassTrainerFrame:SetAlpha(1) end
   ns.PaintTabs(false)
   GameTooltip_Hide()

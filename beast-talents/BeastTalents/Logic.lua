@@ -60,11 +60,12 @@ function ns.RankState(skill, rank, ctx)
   return "ok"
 end
 
--- The rank of a skill to suggest, and whether it can be trained now. Pets may skip
--- ranks, so that's the best one within reach, or else the next one to work towards.
-function ns.BestRank(skill, ctx)
+-- The next rank of a skill for the pet, and whether it can be trained now: the
+-- lowest one it doesn't have. Pets may skip ranks, so if that one is out of reach
+-- (never learned, say) a higher one that can be trained goes first.
+function ns.NextRank(skill, ctx)
   local have = ctx.mine and ctx.petRank(skill.key) or 0
-  for rank = #skill.ranks, have + 1, -1 do
+  for rank = have + 1, #skill.ranks do
     if ns.RankState(skill, rank, ctx) == "ok" then return rank, true end
   end
   return math.min(have + 1, #skill.ranks), false
