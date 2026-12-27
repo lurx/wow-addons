@@ -27,6 +27,11 @@ function Frame:SetFormattedText(...) self.text = string.format(...) end
 function Frame:SetValue(v) self.value = v end
 function Frame:GetParent() return self.parent end
 function Frame:GetText() return self.text end
+function Frame:GetFont() return "font", 12, "" end
+function Frame:SetFont(path, size, flags) self.font, self.size, self.flags = path, size, flags end
+function Frame:SetTextColor(...) self.textColor = { ... } end
+function Frame:SetSize(w, h) self.width, self.height = w, h end
+function Frame:GetBottom() return self.bottom end
 function Frame:SetHeight(h) self.height = h end
 function Frame:SetTexture(t) self.texture = t end
 function Frame:SetColorTexture(...) self.color = { ... } end
@@ -84,6 +89,12 @@ local combat = false
 function InCombatLockdown() return combat end
 function CreateFrame(kind, name, parent, template)
   local f = new(kind, name, parent or UIParent)
+  if template and template:find("MinimalSlider") then
+    f.Slider = new("Slider", nil, f)
+    f.Slider.SetValue = function(self, v) self.value = v; if f.changed then f.changed(f, v) end end
+    f.Init = function(_, v, min, max, steps, labels) f.min, f.max, f.steps, f.labels = min, max, steps, labels; f.Slider:SetValue(v) end
+    f.RegisterCallback = function(_, _, fn) f.changed = fn end
+  end
   if template and template:find("Secure") then
     f.secure = true
     local p = f.parent -- a secure child locks its parents in combat too
@@ -92,6 +103,11 @@ function CreateFrame(kind, name, parent, template)
   return f
 end
 tinsert = table.insert
+MinimalSliderWithSteppersMixin = { Label = { Right = 2 }, Event = { OnValueChanged = "OnValueChanged" } }
+RAID_CLASS_COLORS = { HUNTER = { r = 0.67, g = 0.83, b = 0.45 } }
+local instance = false
+function IsInInstance() return instance end
+ColorPickerFrame = { SetupColorPickerAndShow = function(self, info) self.info = info end, GetColorRGB = function(self) return unpack(self.rgb) end }
 UISpecialFrames, StaticPopupDialogs, SlashCmdList = {}, {}, {}
 OKAY, TRAIN = "Okay", "Train"
 local message
@@ -167,7 +183,8 @@ end
 
 -- The game's options, and an EllesmereUI that hands out its skin at login.
 Settings = {
-  RegisterCanvasLayoutCategory = function(page) return { page = page, GetID = function() return 1 end } end,
+  RegisterCanvasLayoutCategory = function(page) Settings.main = page; return { page = page, GetID = function() return 1 end } end,
+  RegisterCanvasLayoutSubcategory = function(_, page, name) Settings.sub = { page = page, name = name } end,
   RegisterAddOnCategory = function(c) Settings.added = c end,
   OpenToCategory = function(id) Settings.opened = id end,
 }
@@ -186,7 +203,10 @@ if withEUI then
     RegisterSkin = function(_, fn) skinCallback = function() fn(S) end end,
     RegisterPlugin = function(_, spec) plugin = spec end,
     OpenPlugin = function() EllesmereUI.opened = true; return true end,
-    Widgets = { SectionHeader = function() return nil, 30 end, Toggle = function() return nil, 40 end,
+    RefreshPage = function() end,
+    Widgets = { Button = function() return nil, 50 end,
+      DualRow = function(_, _, _, left, right) assert(left.type and right.type); return nil, 50 end,
+      SectionHeader = function() return nil, 30 end, Toggle = function() return nil, 40 end,
       Dropdown = function(_, _, _, _, names, get, _, order) assert(names[get()] and #order == 4); return nil, 40 end },
   }
 end
@@ -212,6 +232,12 @@ local function fire(e, ...) events.scripts.OnEvent(events, e, ...); settle() end
 fire("ADDON_LOADED", "BeastTalents")
 
 -- With EllesmereUI: its look is the default, and the switch swaps the window live.
+local function trackerOption(text)
+  for _, section in ipairs(ns.TRACKER_OPTIONS) do
+    for _, o in ipairs(section) do if o.text == text then return o end end
+  end
+  error("no option " .. text)
+end
 if withEUI then
   check("not before login", ns.UseEUI(), false)
   skinCallback()
@@ -234,8 +260,9 @@ if withEUI then
   check("built only once", skinned.Shell, 1)
   ns.OpenOptions()
   check("EllesmereUI options", EllesmereUI.opened, true)
-  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 360)
-  ns.OPTIONS[6].set(true)
+  check("page height", plugin.modules[1].buildPage("General", UIParent, -10), 240)
+  check("tracker page height", plugin.modules[1].buildPage("Zone Tracker", UIParent, -10) > 700, true)
+  trackerOption("Track pet abilities in this zone").set(true)
   check("tracker in the EllesmereUI look", BeastTalentsTracker.shown and BeastTalentsTracker.header.line.shown and not BeastTalentsTracker.header.art.shown, true)
   looksChanged()
   -- Switched in combat: the open tree is hidden then, and comes back in the new look.
@@ -260,7 +287,7 @@ if withEUI then
 end
 check("no EllesmereUI", ns.UseEUI(), false)
 -- The options page locks itself in combat.
-local page = ns.optionsPage
+local page = Settings.main
 page.scripts.OnShow(page)
 check("options usable", page.kids[1].shown, true)
 page.scripts.OnEvent(page, "PLAYER_REGEN_DISABLED")
@@ -695,7 +722,7 @@ combat = false
 
 -- The zone tracker: off at first, then what this zone still teaches.
 check("no tracker by default", BeastTalentsTracker, nil)
-ns.OPTIONS[6].set(true)
+trackerOption("Track pet abilities in this zone").set(true)
 local K = BeastTalentsTracker
 local function entries()
   local t = {}
@@ -719,13 +746,13 @@ check("a learned rank leaves the list", entries():find(known.key .. known.rank, 
 K.rows[1].scripts.OnEnter(K.rows[1])
 check("ability icon", K.rows[1].icon.texture, S[K.rows[1].entry.key].icon)
 check("no background at first", K.back.color[4], 0)
-ns.OPTIONS[7].set("dark")
+trackerOption("Background opacity").set(60)
 check("background", K.back.color[4], 0.6)
 K.left, K.top = 500, 600
-ns.OPTIONS[8].set(true)
+trackerOption("Lock position").set(true)
 K.header.scripts.OnDragStart(K.header); K.header.scripts.OnDragStop(K.header)
 check("locked stays put", BeastTalentsDB.trackerSpot, nil)
-ns.OPTIONS[8].set(false)
+trackerOption("Lock position").set(false)
 K.header.scripts.OnDragStart(K.header); K.header.scripts.OnDragStop(K.header)
 check("dragged and saved", BeastTalentsDB.trackerSpot[1] .. " " .. BeastTalentsDB.trackerSpot[2], "500 600")
 hunterLevel = 1; ns.UpdateTracker()
@@ -738,6 +765,75 @@ K.header:Click()
 check("folds", K.body.shown == false and K.header.text.text, "Pet Abilities (" .. count60 .. ")")
 K.header:Click()
 combat = true; ns.UpdateTracker(); check("can change in combat", K.shown, true); combat = false
+-- Every part of the look, through the controls of the options page.
+local spot = BeastTalentsDB.trackerSpot
+trackerOption("Border size").set(2)
+check("border", K.edges[1].shown and K.edges[1].height, 2)
+trackerOption("Ability text size").set(18)
+check("text size", K.rows[1].title.size, 18)
+trackerOption("Font").set("Morpheus"); trackerOption("Outline").set("outline")
+check("font and outline", K.rows[1].text.font .. K.rows[1].text.flags, "Fonts\\MORPHEUS.TTFOUTLINE")
+trackerOption("Header color").set("class")
+check("class color", K.header.text.textColor[1], 0.67)
+trackerOption("Custom header color").set({ 0, 0, 1 })
+check("a custom color switches to custom", trackerOption("Header color").get() .. K.header.text.textColor[3], "custom1")
+trackerOption("Width").set(300)
+check("width", K.header.width, 300)
+trackerOption("Max height").set(100)
+check("max height", K.height < 26 + 8 + 100 + 30 and K.more.text:find("more to learn here") ~= nil, true)
+trackerOption("Max height").set(480)
+K.bottom = 100
+trackerOption("Grow direction").set("up")
+check("grows up from its bottom", K.point[1] .. K.point[5], "BOTTOMLEFT100")
+trackerOption("Show ability icons").set(false); trackerOption("Show pet types").set(false)
+check("no icons or pets", K.rows[1].icon.shown or K.rows[1].pets.shown, false)
+trackerOption("Show coordinates").set(false)
+check("no coordinates", K.rows[1].text.text:find("|cff"), nil)
+hunterLevel = 1; trackerOption("List beasts above my level").set(true)
+check("higher beasts in red", K.rows[1].shown and K.rows[1].text.text:find("|cffff5a4d") ~= nil and K.more.text, "")
+hunterLevel = 60
+trackerOption("Hide in dungeons and raids").set(true); instance = true; ns.UpdateTracker()
+check("hidden in a dungeon", K.shown, false)
+instance = false; ns.UpdateTracker()
+trackerOption("Hide in combat").set(true)
+local function trackerEvent(e) for _, f in ipairs(UIParent.kids) do if f.scripts.OnEvent and f ~= events and f ~= Settings.main then f.scripts.OnEvent(f, e) end end end
+trackerEvent("PLAYER_REGEN_DISABLED"); check("hidden in combat", K.shown, false)
+trackerEvent("PLAYER_REGEN_ENABLED"); check("back after", K.shown, true)
+-- The page's own controls.
+local sub = Settings.sub.page
+sub.scripts.OnShow(sub)
+local sliders, swatches = 0, 0
+local function visit(f)
+  for _, kid in ipairs(f.kids or {}) do
+    if kid.Init and kid.Slider and kid.min then
+      sliders = sliders + 1
+      kid.Slider:SetValue(kid.max)
+      check("label", kid.labels[2](kid.max):match("^%d+") ~= nil, true)
+    elseif kid.kind == "Button" and kid.width == 40 then
+      swatches = swatches + 1
+      kid:Click()
+      ColorPickerFrame.rgb = { 0.2, 0.4, 0.6 }; ColorPickerFrame.info.swatchFunc()
+    elseif kid.kind == "DropdownButton" then
+      local root = { SetScrollMode = function() end }
+      function root:CreateRadio(name, isOn, set) assert(name); if isOn() then self.on = (self.on or 0) + 1 end; self.last = set end
+      kid.menu(kid, root)
+      check("one choice is on", root.on, 1)
+    end
+    visit(kid)
+  end
+end
+visit(sub)
+check("sliders and colors", sliders .. " " .. swatches, "11 7")
+check("sliders set", trackerOption("Width").get() .. " " .. trackerOption("Background opacity").get(), "500 100")
+check("colors set", trackerOption("Ability color").get()[2], 0.4)
+ColorPickerFrame.info.cancelFunc()
+check("cancel takes it back", trackerOption("Coordinates color").get()[1], 0.6)
+trackerOption("Reset look").set()
+check("reset", trackerOption("Width").get() .. K.point[1], "260TOPLEFT")
+trackerOption("Reset position").set()
+check("back beside the quest tracker", K.point[1] .. tostring(BeastTalentsDB.trackerSpot), "TOPRIGHTnil")
+BeastTalentsDB.trackerSpot = spot
+
 local most, petsOf = 0, {}
 for id in pairs((function() local z = {}; for _, ranks in pairs(ns.TAUGHT_BY) do for _, rows in ipairs(ranks) do for _, b in ipairs(rows) do z[b[5]] = true end end end return z end)()) do
   zoneText = "zone" .. id; ns.UpdateTracker()
@@ -750,7 +846,7 @@ check("or the few that can't", petsOf.dash, "All except Bat, Bird of Prey, Carri
 zoneText = "nowhere"; ns.UpdateTracker()
 check("hidden where nothing is taught", K.shown, false)
 zoneText = "zone148"; ns.UpdateTracker(); check("and back", K.shown, true)
-ns.OPTIONS[6].set(false)
+trackerOption("Track pet abilities in this zone").set(false)
 check("turned off", K.shown, false)
 combat = false; fire("PLAYER_REGEN_ENABLED")
 fire("CHAT_MSG_SYSTEM", line(99999999, ns.SkillName(S.sonicblast) .. " (Rank 2)"))

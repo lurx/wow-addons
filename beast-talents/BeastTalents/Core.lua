@@ -149,7 +149,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     if ns.db.eui == nil then ns.db.eui = true end -- only matters while EllesmereUI is loaded
     if ns.db.tab == nil then ns.db.tab = true end
     if ns.db.tracker == nil then ns.db.tracker = false end
-    if ns.db.trackerBack == nil then ns.db.trackerBack = "none" end
+    ns.db.look = ns.db.look or {}
+    if ns.db.trackerBack then -- 0.11.0 only had four backgrounds
+      ns.db.look.back = ({ light = 30, dark = 60, solid = 95 })[ns.db.trackerBack]
+      ns.db.trackerBack = nil
+    end
     if ns.db.expand == nil then ns.db.expand = "next" end
     ns.StartOptions()
     if select(2, UnitClass("player")) == "HUNTER" then ns.StartTracker() end

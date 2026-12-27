@@ -4,16 +4,34 @@ local _, ns = ...
 -- taming in this zone, in a list like the game's quest tracker. Off by default.
 -- It only shows text of our own, so it can stay up and change in combat.
 
-local WIDTH = 260
-local ICON, TEXT = 26, 36  -- size of an ability's icon, and where the text next to it starts
-local BEASTS = 3           -- beasts listed under an ability; its tooltip has them all
-local MAX_HEIGHT = 480     -- so a new hunter's list doesn't fill the screen
-local BACKGROUND = { none = 0, light = 0.3, dark = 0.6, solid = 0.95 }
 local tracker
+local inCombat = false
 
--- What can be learned here: { key, rank, beasts = all in this zone, near = those the
--- hunter can tame } in order of pet level. And how many ranks are only taught by
--- beasts of a higher level than the hunter.
+-- How it looks: only what the player changed is saved, in ns.db.look.
+local DEFAULTS = {
+  hideCombat = false, hideInstance = false,
+  back = 0, backColor = { 0, 0, 0 }, border = 0, borderColor = { 0.4, 0.4, 0.4 }, -- back: percent
+  headerStyle = "auto", headerSize = 14, headerMode = "auto", headerColor = { 1, 0.82, 0 },
+  font = "auto", outline = "auto", titleSize = 12, textSize = 12,
+  titleColor = { 0.75, 0.61, 0 }, petsColor = { 0.45, 0.7, 0.9 }, textColor = { 0.8, 0.8, 0.8 }, spotColor = { 0.6, 0.6, 0.6 },
+  icons = true, pets = true, spots = true, beasts = 3, above = false, count = true,
+  width = 260, maxHeight = 480, grow = "down", iconSize = 26, gap = 10, lineGap = 2,
+}
+
+local function Look(key)
+  local value = ns.db.look[key]
+  if value == nil then return DEFAULTS[key] end
+  return value
+end
+
+local function SetLook(key, value)
+  ns.db.look[key] = value
+  ns.UpdateTracker()
+end
+
+-- What can be learned here: { key, rank, beasts = all in this zone, near = those to
+-- list } in order of pet level. Beasts above the hunter's level are only listed with
+-- that option on; otherwise it also returns how many ranks only they teach.
 function ns.ZoneAbilities()
   local list, tooHigh = {}, 0
   local zone = ns.ZoneName()
@@ -24,7 +42,7 @@ function ns.ZoneAbilities()
       for _, beast in ipairs(ns.Beasts(skill, rank) or {}) do
         if beast.zone == zone then
           here[#here + 1] = beast
-          if ns.CanTame(beast) then near[#near + 1] = beast end
+          if Look("above") or ns.CanTame(beast) then near[#near + 1] = beast end
         end
       end
       if #here > 0 and not ns.IsLearned(key, rank) then
@@ -76,43 +94,42 @@ local function RowTooltip(self)
   GameTooltip:Show()
 end
 
+local function Hex(color) return ("|cff%02x%02x%02x"):format(color[1] * 255 + 0.5, color[2] * 255 + 0.5, color[3] * 255 + 0.5) end
+
 local function CreateRow(i)
   local row = CreateFrame("Frame", nil, tracker.body)
   tracker.rows[i] = row
-  row:SetWidth(WIDTH)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetPoint("TOPLEFT", 4, 0)
-  row.icon:SetSize(ICON, ICON)
   row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  local above
   for _, part in ipairs({ "title", "pets", "text" }) do
-    local fs = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
-    row[part] = fs
-    if above then fs:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2) else fs:SetPoint("TOPLEFT", TEXT, 0) end
-    fs:SetWidth(WIDTH - TEXT)
-    above = fs
+    row[part] = row:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
   end
-  row.pets:SetTextColor(0.45, 0.7, 0.9)
-  row.text:SetTextColor(0.8, 0.8, 0.8)
   row:EnableMouse(true)
   row:SetMouseClickEnabled(false) -- clicks go through to the world
   row:SetScript("OnEnter", function(self) self.title:SetTextColor(1, 0.82, 0); RowTooltip(self) end)
-  row:SetScript("OnLeave", function(self) self.title:SetTextColor(0.75, 0.61, 0); GameTooltip_Hide() end)
-  row.title:SetTextColor(0.75, 0.61, 0)
+  row:SetScript("OnLeave", function(self) self.title:SetTextColor(unpack(Look("titleColor"))); GameTooltip_Hide() end)
   return row
 end
 
+-- The saved spot is the corner that stays put: the bottom left if the list grows up.
 local function Place()
-  local spot = ns.db.trackerSpot
+  local spot, up = ns.db.trackerSpot, Look("grow") == "up"
   tracker:ClearAllPoints()
-  if spot then tracker:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", spot[1], spot[2])
+  if spot then tracker:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", UIParent, "BOTTOMLEFT", spot[1], spot[2])
+  elseif up then tracker:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -320, 260)
   else tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -320, -260) end -- left of the quest tracker
+end
+
+local function SaveSpot()
+  local left, y = tracker:GetLeft(), Look("grow") == "up" and tracker:GetBottom() or tracker:GetTop()
+  if left and y then ns.db.trackerSpot = { left, y } end
+  Place()
 end
 
 local function CreateTracker()
   tracker = CreateFrame("Frame", "BeastTalentsTracker", UIParent)
   tracker.rows = {}
-  tracker:SetSize(WIDTH, 26)
   tracker:SetFrameStrata("LOW")
   tracker:SetClampedToScreen(true)
   tracker:SetMovable(true)
@@ -121,13 +138,19 @@ local function CreateTracker()
   tracker.back = tracker:CreateTexture(nil, "BACKGROUND")
   tracker.back:SetPoint("TOPLEFT", -8, 6)
   tracker.back:SetPoint("BOTTOMRIGHT", 8, -8)
+  tracker.edges = {}
+  for i, corners in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+    local edge = tracker:CreateTexture(nil, "BORDER")
+    for _, corner in ipairs(corners) do edge:SetPoint(corner, tracker.back) end
+    tracker.edges[i] = edge
+  end
 
   local header = CreateFrame("Button", nil, tracker)
   tracker.header = header
   header:SetPoint("TOPLEFT")
-  header:SetSize(WIDTH, 26)
   header.art = header:CreateTexture(nil, "BACKGROUND")
-  header.art:SetPoint("CENTER")
+  header.art:SetPoint("LEFT", -10, 0)
+  header.art:SetPoint("RIGHT", 10, 0)
   header.art:SetAtlas("UI-QuestTracker-Secondary-Objective-Header", true)
   header.line = header:CreateTexture(nil, "BACKGROUND")
   header.line:SetHeight(1)
@@ -147,8 +170,7 @@ local function CreateTracker()
     if not tracker.moving then return end
     tracker.moving = nil
     tracker:StopMovingOrSizing()
-    ns.db.trackerSpot = { tracker:GetLeft(), tracker:GetTop() }
-    Place()
+    SaveSpot()
   end)
   header:SetScript("OnClick", function()
     ns.db.trackerFolded = not ns.db.trackerFolded
@@ -164,75 +186,160 @@ local function CreateTracker()
 
   tracker.body = CreateFrame("Frame", nil, tracker)
   tracker.body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
-  tracker.body:SetSize(WIDTH, 1)
+  tracker.body:SetSize(1, 1)
   tracker.more = tracker.body:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerLineFont")
-  tracker.more:SetWidth(WIDTH - TEXT)
-  tracker.more:SetTextColor(0.6, 0.6, 0.6)
 end
 
--- Its font: EllesmereUI's while that look is on, else the quest tracker's.
-local function SetFont(fs, own)
-  local r, g, b = fs:GetTextColor() -- a font object brings its own color
+-- Fonts to choose from: the game's, and those other addons share.
+local FONTS = { ["Friz Quadrata TT"] = "Fonts\\FRIZQT__.TTF", ["Arial Narrow"] = "Fonts\\ARIALN.TTF",
+  ["Morpheus"] = "Fonts\\MORPHEUS.TTF", ["Skurri"] = "Fonts\\SKURRI.TTF" }
+local function SharedMedia() return LibStub and LibStub("LibSharedMedia-3.0", true) end
+
+local function FontChoices()
+  local names, seen = {}, {}
+  for name in pairs(FONTS) do names[#names + 1], seen[name] = name, true end
+  local media = SharedMedia()
+  for _, name in ipairs(media and media:List("font") or {}) do
+    if not seen[name] then names[#names + 1] = name end
+  end
+  table.sort(names)
+  local choices = { { "auto", "Match the look" } }
+  for i, name in ipairs(names) do choices[i + 1] = { name, name } end
+  return choices
+end
+
+local FLAGS = { shadow = "", outline = "OUTLINE", thick = "THICKOUTLINE" }
+
+-- Font, size and color of a text. "Match the look" is EllesmereUI's font while that
+-- look is on, else the quest tracker's.
+local function Style(fs, own, size, color)
   fs:SetFontObject(own)
-  if r then fs:SetTextColor(r, g, b) end
-  fs:SetJustifyH("LEFT")
   if ns.UseEUI() then ns.eui.Font(fs) end
+  local path, _, flags = fs:GetFont()
+  local media, name, outline = SharedMedia(), Look("font"), FLAGS[Look("outline")]
+  if name ~= "auto" then path = FONTS[name] or media and media:Fetch("font", name, true) or path end
+  if path then fs:SetFont(path, size, outline or flags or "") end
+  if outline then
+    fs:SetShadowColor(0, 0, 0, 1)
+    fs:SetShadowOffset(outline == "" and 1 or 0, outline == "" and -1 or 0)
+  end
+  fs:SetTextColor(unpack(color))
+  fs:SetJustifyH("LEFT")
+  fs:SetSpacing(Look("lineGap"))
+end
+
+local function HeaderColor()
+  local mode = Look("headerMode")
+  if mode == "custom" then return Look("headerColor") end
+  if mode == "class" then
+    local c = RAID_CLASS_COLORS.HUNTER
+    return { c.r, c.g, c.b }
+  end
+  if ns.eui and (mode == "accent" or ns.UseEUI()) then return { ns.eui.GetAccentColor() } end
+  return DEFAULTS.headerColor
+end
+
+local function PaintFrame()
+  local width, color = Look("width"), Look("backColor")
+  tracker:SetWidth(width)
+  tracker.back:SetColorTexture(color[1], color[2], color[3], Look("back") / 100)
+  local size, edge = Look("border"), Look("borderColor")
+  for i, texture in ipairs(tracker.edges) do
+    texture:SetShown(size > 0)
+    if i <= 2 then texture:SetHeight(size) else texture:SetWidth(size) end
+    texture:SetColorTexture(edge[1], edge[2], edge[3], 1)
+  end
+
+  local header, folded, headerColor = tracker.header, ns.db.trackerFolded, HeaderColor()
+  local style = Look("headerStyle")
+  if style == "auto" then style = ns.UseEUI() and "line" or "art" end
+  local height = math.max(26, Look("headerSize") + 12)
+  header:SetSize(width, height)
+  header.art:SetShown(style == "art")
+  header.line:SetShown(style == "line")
+  header.line:SetColorTexture(unpack(headerColor))
+  Style(header.text, "ObjectiveTrackerHeaderFont", Look("headerSize"), headerColor)
+  header.fold:SetAtlas(folded and "ui-questtrackerbutton-secondary-expand" or "ui-questtrackerbutton-secondary-collapse", true)
+  return height
+end
+
+-- The lines with beasts under an ability.
+local function BeastLines(entry)
+  local lines, dim, limit = {}, Hex(Look("spotColor")), Look("beasts")
+  for n = 1, math.min(#entry.near, limit) do
+    local beast = entry.near[n]
+    local levels = ns.CanTame(beast) and beast.levels or "|cffff5a4d" .. beast.levels .. "|r"
+    lines[n] = "- " .. beast.name .. " (" .. levels .. (beast.kind and ", " .. beast.kind or "") .. ")"
+      .. (Look("spots") and beast.spot and "  " .. dim .. beast.spot .. "|r" or "")
+  end
+  if #entry.near > limit then lines[#lines + 1] = dim .. "+" .. #entry.near - limit .. " more|r" end
+  return table.concat(lines, "\n")
+end
+
+-- Fills a row and returns its height.
+local function PaintRow(row, entry)
+  row.entry = entry
+  local icons, size, width = Look("icons"), Look("iconSize"), Look("width")
+  row.icon:SetShown(icons)
+  row.icon:SetSize(size, size)
+  row.icon:SetTexture(ns.SKILLS[entry.key].icon)
+  row.title:SetText(Title(entry))
+  row.pets:SetText(Users(entry.key))
+  row.text:SetText(BeastLines(entry))
+  Style(row.title, "ObjectiveTrackerLineFont", Look("titleSize"), Look("titleColor"))
+  Style(row.pets, "ObjectiveTrackerLineFont", Look("textSize"), Look("petsColor"))
+  Style(row.text, "ObjectiveTrackerLineFont", Look("textSize"), Look("textColor"))
+  row.pets:SetShown(Look("pets"))
+  local x, y = icons and size + 10 or 10, 0
+  for _, fs in ipairs({ row.title, row.pets, row.text }) do
+    if fs ~= row.pets or Look("pets") then
+      fs:SetPoint("TOPLEFT", x, -y)
+      fs:SetWidth(width - x)
+      y = y + fs:GetStringHeight() + Look("lineGap")
+    end
+  end
+  local height = math.max(y - Look("lineGap"), icons and size or 0)
+  row:SetSize(width, height)
+  return height
 end
 
 function ns.UpdateTracker()
   local list, tooHigh = {}, 0
-  if ns.db.tracker then list, tooHigh = ns.ZoneAbilities() end
+  local hidden = Look("hideCombat") and inCombat or Look("hideInstance") and IsInInstance()
+  if ns.db.tracker and not hidden then list, tooHigh = ns.ZoneAbilities() end
+  if not Look("count") then tooHigh = 0 end
   if #list + tooHigh == 0 then
     if tracker then tracker:Hide() end
     return
   end
   if not tracker then CreateTracker() end
 
-  tracker.back:SetColorTexture(0, 0, 0, BACKGROUND[ns.db.trackerBack] or 0)
-  local header, folded, skin = tracker.header, ns.db.trackerFolded, ns.UseEUI()
-  header.art:SetShown(not skin)
-  header.line:SetShown(skin)
-  if skin then header.line:SetColorTexture(ns.eui.GetAccentColor()) end
-  SetFont(header.text, "ObjectiveTrackerHeaderFont")
-  header.text:SetText("Pet Abilities" .. (folded and " (" .. #list .. ")" or ""))
-  header.fold:SetAtlas(folded and "ui-questtrackerbutton-secondary-expand" or "ui-questtrackerbutton-secondary-collapse", true)
+  local headerHeight, folded = PaintFrame(), ns.db.trackerFolded
+  tracker.header.text:SetText("Pet Abilities" .. (folded and " (" .. #list .. ")" or ""))
   tracker.body:SetShown(not folded)
 
   local shown, y = 0, 0
   for i, entry in ipairs(list) do
-    local text = {}
-    for n = 1, math.min(#entry.near, BEASTS) do
-      local beast = entry.near[n]
-      text[n] = "- " .. beast.name .. " (" .. beast.levels .. (beast.kind and ", " .. beast.kind or "") .. ")"
-        .. (beast.spot and "  |cff999999" .. beast.spot .. "|r" or "")
-    end
-    if #entry.near > BEASTS then text[#text + 1] = "|cff999999+" .. #entry.near - BEASTS .. " more|r" end
     local row = tracker.rows[i] or CreateRow(i)
-    row.entry = entry
-    for _, fs in ipairs({ row.title, row.pets, row.text }) do SetFont(fs, "ObjectiveTrackerLineFont") end
-    row.icon:SetTexture(ns.SKILLS[entry.key].icon)
-    row.title:SetText(Title(entry))
-    row.pets:SetText(Users(entry.key))
-    row.text:SetText(table.concat(text, "\n"))
-    local height = row.title:GetStringHeight() + 2 + row.pets:GetStringHeight() + 2 + row.text:GetStringHeight()
-    if y + height > MAX_HEIGHT then break end
+    local height = PaintRow(row, entry)
+    if y + height > Look("maxHeight") and i > 1 then break end
     shown = i
     row:SetPoint("TOPLEFT", 0, -y)
-    row:SetHeight(height)
     row:Show()
-    y = y + height + 10
+    y = y + height + Look("gap")
   end
   for i = shown + 1, #tracker.rows do tracker.rows[i]:Hide() end
 
-  local more = {}
+  local more, x = {}, Look("icons") and Look("iconSize") + 10 or 10
   if #list > shown then more[1] = "+" .. #list - shown .. " more to learn here" end
   if tooHigh > 0 then more[#more + 1] = "+" .. tooHigh .. " from beasts above your level" end
-  SetFont(tracker.more, "ObjectiveTrackerLineFont")
   tracker.more:SetText(table.concat(more, "\n"))
-  tracker.more:SetPoint("TOPLEFT", TEXT, -y)
+  Style(tracker.more, "ObjectiveTrackerLineFont", Look("textSize"), Look("spotColor"))
+  tracker.more:SetPoint("TOPLEFT", x, -y)
+  tracker.more:SetWidth(Look("width") - x)
   -- The background covers what shows.
-  local height = #more > 0 and y + tracker.more:GetStringHeight() or y - 10
-  tracker:SetHeight(folded and 26 or 26 + 8 + height)
+  local height = #more > 0 and y + tracker.more:GetStringHeight() or y - Look("gap")
+  tracker:SetHeight(folded and headerHeight or headerHeight + 8 + height)
   tracker:Show()
 end
 
@@ -247,9 +354,115 @@ end
 -- Called at login, for hunters.
 function ns.StartTracker()
   local frame = CreateFrame("Frame")
-  for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "CHAT_MSG_SYSTEM" }) do
+  for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "CHAT_MSG_SYSTEM",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     frame:RegisterEvent(event)
   end
-  frame:SetScript("OnEvent", UpdateSoon)
+  frame:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+      inCombat = event == "PLAYER_REGEN_DISABLED"
+      if Look("hideCombat") then ns.UpdateTracker() end
+    else
+      UpdateSoon()
+    end
+  end)
   UpdateSoon()
 end
+
+---------------------------------------------------------------------------
+-- Options, shown by Options.lua on their own page
+---------------------------------------------------------------------------
+
+-- An option for one part of the look.
+local function Part(key, text, o)
+  o = o or {}
+  o.text = text
+  o.get = function() return Look(key) end
+  o.set = o.set or function(value) SetLook(key, value) end
+  return o
+end
+
+local function Slider(key, text, min, max, step, unit)
+  return Part(key, text, { min = min, max = max, step = step or 1, unit = unit })
+end
+
+local function Color(key, text, extra)
+  local o = extra or {}
+  o.color = true
+  return Part(key, text, o)
+end
+
+ns.TRACKER_OPTIONS = {
+  { title = "TRACKER",
+    { text = "Track pet abilities in this zone",
+      note = function() return "What you can still learn by taming here. Hidden when there's nothing." end,
+      get = function() return ns.db.tracker end,
+      set = function(on) ns.db.tracker = on; ns.UpdateTracker() end },
+    { text = "Lock position",
+      note = function() return "Off: drag its header to move it." end,
+      get = function() return ns.db.trackerLocked == true end,
+      set = function(on) ns.db.trackerLocked = on end },
+    Part("hideCombat", "Hide in combat"),
+    Part("hideInstance", "Hide in dungeons and raids"),
+    { text = "Reset position", button = true,
+      set = function()
+        ns.db.trackerSpot = nil
+        if tracker then Place() end
+      end },
+    { text = "Reset look", button = true, set = function()
+      local up = Look("grow") == "up"
+      ns.db.look = {}
+      if up and tracker then SaveSpot() end
+      ns.UpdateTracker()
+    end },
+  },
+  { title = "BACKGROUND",
+    Slider("back", "Background opacity", 0, 100, 5, "%"),
+    Color("backColor", "Background color"),
+    Slider("border", "Border size", 0, 5),
+    Color("borderColor", "Border color"),
+  },
+  { title = "HEADER",
+    Part("headerStyle", "Header style", { choices = { { "auto", "Match the look" }, { "art", "Quest tracker" }, { "line", "Line" }, { "none", "Text only" } } }),
+    Slider("headerSize", "Header text size", 8, 24),
+    Part("headerMode", "Header color", { choices = function()
+      local list = { { "auto", "Match the look" }, { "class", "Class color" }, { "custom", "Custom color" } }
+      if ns.eui then table.insert(list, 3, { "accent", "EllesmereUI accent" }) end
+      return list
+    end }),
+    Color("headerColor", "Custom header color", { set = function(value)
+      ns.db.look.headerMode = "custom"
+      SetLook("headerColor", value)
+    end }),
+  },
+  { title = "TEXT",
+    Part("font", "Font", { choices = FontChoices }),
+    Part("outline", "Outline", { choices = { { "auto", "Match the font" }, { "shadow", "Shadow" }, { "outline", "Outline" }, { "thick", "Thick outline" } } }),
+    Slider("titleSize", "Ability text size", 8, 24),
+    Slider("textSize", "Beast text size", 8, 24),
+    Color("titleColor", "Ability color"),
+    Color("petsColor", "Pet types color"),
+    Color("textColor", "Beast color"),
+    Color("spotColor", "Coordinates color"),
+  },
+  { title = "LAYOUT",
+    Slider("width", "Width", 180, 500, 5),
+    Slider("maxHeight", "Max height", 100, 1000, 10),
+    Part("grow", "Grow direction", { choices = { { "down", "Down" }, { "up", "Up" } }, set = function(value)
+      ns.db.look.grow = value
+      if tracker then SaveSpot() end
+      ns.UpdateTracker()
+    end }),
+    Slider("iconSize", "Icon size", 12, 48),
+    Slider("gap", "Ability spacing", 0, 30),
+    Slider("lineGap", "Line spacing", 0, 10),
+  },
+  { title = "CONTENT",
+    Part("icons", "Show ability icons"),
+    Part("pets", "Show pet types"),
+    Part("spots", "Show coordinates"),
+    Slider("beasts", "Beasts per ability", 1, 10),
+    Part("above", "List beasts above my level"),
+    Part("count", "Count abilities above my level"),
+  },
+}
