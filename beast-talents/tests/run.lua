@@ -419,7 +419,7 @@ check("the way to the next rank lights up", tile("claw", 2).arrow.lit and not ti
 check("swipe is locked", tile("swipe").frame.atlas, LOCKED)
 check("next is claw 2", ns.NextRank(S.claw, ns.ReadContext(ns.familyById[4])), 2)
 ns.OPTIONS[4].set("next")
-check("only the next ranks", ranksOf("", "claw") .. ranksOf("", "bite") .. ranksOf("", "growl"), "211")
+check("only the next ranks", ranksOf("", "claw") .. ranksOf("", "bite") .. ranksOf("", "growl"), "1 211")
 ns.OPTIONS[4].set("ready")
 check("expands what can be trained now", ranksOf("", "claw") .. "/" .. ranksOf("", "swipe"), "1 2 3 4 5 6 7 8/1")
 ns.OPTIONS[4].set("next")
@@ -435,8 +435,12 @@ check("train ready for Blizzard's own pick", BeastTalentsTrain.enabled, true)
 tile("claw", 2):Click(); drawRows(); settle()
 BeastTalentsTrain:Click(); settle()
 check("trained claw 2", bought, S.claw.ranks[2].spell)
-check("claw 3 is next", ranksOf("", "claw"), "3")
-check("and picked, but not armed", tile("claw", 3).sel.shown and not BeastTalentsTrain.enabled, true)
+check("claw 3 is next", ranksOf("", "claw"), "1 2 3")
+check("with gold and gray arrows", tile("claw", 2).arrow.lit and tile("claw", 3).arrow.shown, true)
+check("train off", BeastTalentsTrain.enabled, false)
+pet.knows[S.swipe.ranks[4].spell] = true; settle()
+check("nothing left to fold", toggle("swipe") == nil, #S.swipe.ranks == 5)
+pet.knows[S.swipe.ranks[4].spell] = nil
 ns.OPTIONS[4].set("all")
 
 -- Pick and train a visible rank.

@@ -39,9 +39,9 @@ local OPTIONS = {
   },
   {
     text = "When the tree opens, show",
-    note = function() return "The arrow under an ability shows all its ranks, or only the next one." end,
+    note = function() return "The arrow under an ability shows all its ranks, or folds them again." end,
     choices = {
-      { "next", "The next rank of each ability" },
+      { "next", "My pet's ranks and the next one" },
       { "trainer", "All ranks of trainer-taught abilities" },
       { "ready", "All ranks of abilities I can train now" },
       { "all", "All ranks of every ability" },

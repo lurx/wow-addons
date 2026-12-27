@@ -386,7 +386,7 @@ local function PaintArrow(arrow, lit)
   end
 end
 
--- Whether a skill shows all its ranks, or only the next one. Unless the player
+-- Whether a skill shows all its ranks, or is folded. Unless the player
 -- opened or folded it, that's up to the option.
 local function IsExpanded(key)
   local view = (ns.db.views or expanded)[family.id]
@@ -421,7 +421,8 @@ local function ToggleTooltip(self)
   if ctx.mine then
     GameTooltip:AddLine("Your pet has rank " .. ctx.petRank(self.key) .. " of " .. #skill.ranks .. ".", 1, 1, 1)
   end
-  GameTooltip:AddLine(IsExpanded(self.key) and "Click to show only the next rank." or "Click to show all ranks.", 0.7, 0.7, 0.7)
+  GameTooltip:AddLine(IsExpanded(self.key) and (ctx.mine and "Click to show only your pet's ranks and the next one."
+    or "Click to show only the first rank.") or "Click to show all ranks.", 0.7, 0.7, 0.7)
   GameTooltip:Show()
 end
 
@@ -916,11 +917,15 @@ local function CenterHeading(card, width)
   card.icon:SetPoint("CENTER", card, "TOPLEFT", (width - 36 - 15 - nameW) / 2 + 18, -36)
 end
 
--- The ranks that show: all of an expanded skill, or else only the next one.
+-- The ranks a folded skill shows: those the pet has, and the next one.
+local function FoldedRanks(key)
+  local rank = ns.NextRank(ns.SKILLS[key], ctx)
+  return ctx.mine and ctx.petRank(key) > 0 and 1 or rank, rank
+end
+
 local function ShownRanks(key)
   if IsExpanded(key) then return 1, #ns.SKILLS[key].ranks end
-  local rank = ns.NextRank(ns.SKILLS[key], ctx)
-  return rank, rank
+  return FoldedRanks(key)
 end
 
 -- Lays out one family's tree: a card per branch, and in it a lane per skill, with
@@ -982,7 +987,8 @@ local function Layout()
         end
         above, aboveY = tile, y
       end
-      if #ranks > 1 then
+      local foldedFirst, foldedLast = FoldedRanks(key)
+      if foldedFirst > 1 or foldedLast < #ranks then -- or there's nothing to fold
         lanes = lanes + 1
         local toggle = toggles[lanes] or CreateToggle()
         toggles[lanes] = toggle
@@ -1024,7 +1030,7 @@ local function UpdateLayout()
   for _, branch in ipairs(family.tree.branches) do
     for _, key in ipairs(branch.lanes) do
       local first, last = ShownRanks(key)
-      shown[#shown + 1] = first .. "-" .. last
+      shown[#shown + 1] = first .. "-" .. last .. "/" .. select(2, FoldedRanks(key))
     end
   end
   shown = table.concat(shown, " ")
@@ -1155,7 +1161,7 @@ function ns.Refresh()
   DefaultPick()
   -- The details are always for a square that shows.
   local first, last = ShownRanks(pick.key)
-  if pick.rank < first or pick.rank > last then pick = { key = pick.key, rank = first, auto = pick.auto } end
+  if pick.rank < first or pick.rank > last then pick = { key = pick.key, rank = last, auto = pick.auto } end
   RefreshTiles()
   RefreshDetails()
 

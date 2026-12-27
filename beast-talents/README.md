@@ -9,7 +9,7 @@ Created by Lurx.
 ## How it works
 
 - Cast **Beast Training** with your pet out and the tree opens in place of Blizzard's window.
-- Each skill shows the next rank for your pet: the lowest one it doesn't have. If that one is out of reach but a higher one can be trained, it shows that one. The small arrow under a square shows all ranks of the skill, and folds them again.
+- Each skill shows the ranks your pet has and the next one: the lowest it doesn't have. If that one is out of reach but a higher one can be trained, it shows that one. The small arrow under a square shows all ranks of the skill, and folds them again.
 - Expanded, a skill's ranks are in one line with arrows from rank to rank. The further down a square is, the higher the pet level it needs. The number in its corner is that level.
   - **Green frame:** can be trained now. Pets can skip ranks, so more than one can be green.
   - **Gold frame:** your pet has this rank.
@@ -50,7 +50,7 @@ Hunters also get a **Pet** tab in the Talents window, next to Primary and Second
 
 **When the tree opens, show** in the options sets what you see first:
 
-- **The next rank of each ability** (default)
+- **My pet's ranks and the next one** (default)
 - **All ranks of trainer-taught abilities**: Growl and the passives
 - **All ranks of abilities I can train now**: any ability with a rank your pet can train right away
 - **All ranks of every ability**
