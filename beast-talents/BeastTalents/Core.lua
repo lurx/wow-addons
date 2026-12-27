@@ -67,7 +67,7 @@ end
 local announced, afterFight = {}, {}
 local function Learned(key, rank, text, source)
   local id = key .. (rank or "")
-  if announced[id] then return end
+  if rank and announced[id] then return end
   announced[id] = true
   if rank then ns.RememberLearned(key, rank) end
   local log = ns.charDB.log or {}
@@ -106,7 +106,7 @@ local function OnSystemMessage(text)
   if r then Learned(r.key, r.rank, text, "chat") return end
   -- Sonic Blast's learn spells aren't known, so go by its name.
   local sonic = ns.SkillName(ns.SKILLS.sonicblast)
-  if name:sub(1, #sonic) == sonic then Learned("sonicblast", tonumber(name:match("%d+")), text, "chat") end
+  if name:sub(1, #sonic) == sonic then Learned("sonicblast", tonumber(name:match("(%d+)%D*$")), text, "chat") end
 end
 
 local function AfterFight()
