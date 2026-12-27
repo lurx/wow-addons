@@ -137,7 +137,13 @@ local function StableTooltip(self)
     GameTooltip:SetText("No stable master in " .. zone, 1, 0.82, 0)
     GameTooltip:AddLine(list[1] and "The closest is in " .. list[1].zone .. ":" or "Couldn't find a close one from here.", 0.7, 0.7, 0.7)
   end
-  for _, s in ipairs(list) do GameTooltip:AddDoubleLine(s.town and s.name .. ", " .. s.town or s.name, s.spot, 1, 1, 1, 0.7, 0.7, 0.7) end
+  -- Of several, the closest stands out, unless a flight path is carrying the player past.
+  local mark = #list > 1 and list[1].distance < math.huge and not ns.OnFlightPath()
+  for i, s in ipairs(list) do
+    local text = s.town and s.name .. ", " .. s.town or s.name
+    if mark and i == 1 then GameTooltip:AddDoubleLine(text .. " (closest)", s.spot, 0.1, 1, 0.1, 0.1, 1, 0.1)
+    else GameTooltip:AddDoubleLine(text, s.spot, 1, 1, 1, 0.7, 0.7, 0.7) end
+  end
   GameTooltip:Show()
 end
 

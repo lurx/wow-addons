@@ -106,8 +106,10 @@ local function PlayerPlace()
   if spot then return WorldPlace(map, spot) end
 end
 
+function ns.OnFlightPath() return Read(UnitOnTaxi, "player") == true end
+
 -- The stable masters this player can use in the current zone: a list of { zone, name,
--- town, spot }, closest first. If there are none, it's the ones of the zone with the closest
+-- town, spot, distance }, closest first. If there are none, it's the ones of the zone with the closest
 -- one on this continent, and the second return is false.
 function ns.StableMasters()
   local here, others = {}, {}

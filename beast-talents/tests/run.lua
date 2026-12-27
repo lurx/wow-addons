@@ -931,7 +931,16 @@ C_Map.GetPlayerMapPosition = function() return CreateVector2D(0.5, 0.3) end
 C_Map.GetWorldPosFromMapPos = function(map, v) return map == 331 and 2 or 1, CreateVector2D(map * 1000 + v.x * 1000, v.y * 1000) end
 local zoneWas = zoneText
 zoneText = "zone17"
-check("the Horde's in the Barrens, closest first", hoverStable(), "Stable masters in zone17|Sikwa, zone380 51.7, 29.7|Reggifuz, zone392 62.2, 39.2|Kelsuwa, zone378 45.3, 58.7")
+check("the Horde's in the Barrens, closest first", hoverStable(), "Stable masters in zone17|Sikwa, zone380 (closest) 51.7, 29.7|Reggifuz, zone392 62.2, 39.2|Kelsuwa, zone378 45.3, 58.7")
+local taxi = true
+function UnitOnTaxi() return taxi end
+check("no highlight on a flight path", hoverStable():find("closest", 1, true), nil)
+taxi = false
+C_Map.GetPlayerMapPosition = function() return CreateVector2D(0.45, 0.6) end
+check("it follows the player", hoverStable():match("|(.-) %(closest%)"), "Kelsuwa, zone378")
+C_Map.GetPlayerMapPosition = function() return nil end
+check("no highlight without a position", hoverStable():find("closest", 1, true), nil)
+C_Map.GetPlayerMapPosition = function() return CreateVector2D(0.5, 0.3) end
 side = "Alliance"
 check("the Alliance's", hoverStable(), "Stable master in zone17|Reggifuz, zone392 62.2, 39.2")
 zoneText, playerMap = "zone16", 16
