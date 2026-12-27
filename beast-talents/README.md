@@ -16,7 +16,9 @@ Created by Lurx.
   - **Grey frame:** not available now. Hover to see why. The darkest ones need a higher pet level, or you haven't learned them yet.
 - The number on each branch is the training points your pet has spent there.
 - Under the training points: your pet's exact happiness, with marks where it turns Content and Happy, and its loyalty. A green arrow means it's gaining loyalty, a red one that it's losing it. No arrow means it isn't changing.
-- Click a rank to see its details, then press **Train**.
+- Click a green rank to add it, like a talent. It gets a small plus, and its cost is taken off the points shown. Click it again or right-click it to take it back.
+- **Train** teaches your pet everything you added. The number on the button is how many abilities that is.
+- Pets can skip ranks, and a rank's cost covers the ones below it. So you add one rank per ability, the highest you want.
 - `/beast` opens the tree anywhere, to look around without training.
 
 ## Where to learn a rank
@@ -36,7 +38,7 @@ When you learn a rank, the game's own chat line ("You have learned a new spell: 
 
 Hunters also get a **Pet** tab in the Talents window, next to Primary and Secondary. It shows the same tree, with your pet's current ranks and points.
 
-- Training still needs Beast Training. **Open Beast Training** at the bottom of the tab casts it for you, and the normal tree opens.
+- Training still needs Beast Training. **Open Beast Training** at the bottom of the tab casts it for you, and the normal tree opens with the ranks you added.
 - The tab always wears the Talents window's look.
 - Turn it off with **Show a Pet tab in the Talents window** in the options.
 
@@ -78,8 +80,8 @@ What you expand or collapse by hand lasts until you close the tree. Turn on **Re
 
 ## Good to know
 
-- The game doesn't let addons train pets. The addon passes your own clicks on to Blizzard's window, which stays open underneath.
-- Blizzard's list can only select a rank that is scrolled into view. When yours isn't, the list comes out on the left: scroll to the rank, then click its square again.
+- The game doesn't let addons train pets. So your click on **Train** is passed on to Blizzard's window, which stays open underneath: for each rank you added, the addon clicks its row and then Blizzard's Train button. Up to 7 abilities go in one press.
+- If something you added stays untrained, press **Train** again. **Show Blizzard's list** brings out the original list, and training there always works.
 - Ranks hidden by the Filter in Blizzard's list can't be trained from the tree.
 - Pick any of the 18 families in the dropdown to look at its tree. When you call a pet, its own tree comes up.
 - A cost marked "about" or "probably" isn't confirmed. Beast Training shows the real one.

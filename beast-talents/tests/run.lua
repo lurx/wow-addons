@@ -42,6 +42,10 @@ function Frame:GetStringWidth()
   return 80
 end
 function Frame:GetFrameLevel() return self.level or 1 end
+function Frame:GetAttribute(k) return self.attr[k] end
+function Frame:GetFrameRef(k) return self.refs[k] end
+function SecureHandlerSetFrameRef(f, k, ref) f.refs = f.refs or {}; f.refs[k] = ref end
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function Frame:SetFrameLevel(l) self.level = l end
 function Frame:GetFrameStrata() return self.strata or "MEDIUM" end
 function Frame:SetFrameStrata(s) self.strata = s end
@@ -78,13 +82,22 @@ function Frame:GetRight() return self.right end
 function Frame:GetTop() return self.top end
 function Frame:SetPoint(...) self:Protected("SetPoint"); self.point = { ... } end
 function Frame:SetupMenu(fn) self.menu = fn end
-function Frame:Click()
+function Frame:Click(button)
   if not self.enabled then return end
+  button = button or "LeftButton"
   local s = self.scripts
-  if s.PreClick then s.PreClick(self, "LeftButton") end
+  if s.PreClick then s.PreClick(self, button) end
+  if self.attr._onclick then
+    local env = setmetatable({ self = self, button = button }, { __index = function() error("not in a snippet") end })
+    setfenv(assert(loadstring(self.attr._onclick)), env)()
+  end
+  if self.secure and self.attr.type == "macro" and self.attr.macrotext then
+    assert(#self.attr.macrotext <= 255, "macro too long")
+    for name, with in self.attr.macrotext:gmatch("/click (%w+) ?(%w*)") do _G[name]:Click(with ~= "" and with or nil) end
+  end
   if self.secure and self.attr.type == "click" and self.attr.clickbutton then self.attr.clickbutton:Click() end
-  if s.OnClick then s.OnClick(self, "LeftButton") end
-  if s.PostClick then s.PostClick(self, "LeftButton") end
+  if s.OnClick then s.OnClick(self, button) end
+  if s.PostClick then s.PostClick(self, button) end
 end
 
 -- Game -------------------------------------------------------------------
@@ -163,18 +176,20 @@ ClassTrainerFrame.ScrollBox = new("Frame", nil, ClassTrainerFrame)
 ClassTrainerFrame.ScrollBox.ScrollTarget = new("Frame", nil, ClassTrainerFrame.ScrollBox)
 ClassTrainerFrame.CloseButton = new("Button", nil, ClassTrainerFrame)
 ClassTrainerTrainButton = new("Button", nil, ClassTrainerFrame)
-local function drawRows()
+local drawRows
+function drawRows()
   local rows = ClassTrainerFrame.ScrollBox.ScrollTarget.kids
-  for n = 1, 7 do
+  for n = 1, 60 do
     local b = rows[n] or new("Button", nil, ClassTrainerFrame.ScrollBox.ScrollTarget)
     b.selectedTex = true
     b:SetID(scroll + n)
-    b.shown = services[scroll + n] ~= nil
-    b.scripts.OnClick = function(self) ClassTrainerFrame.selectedService = self:GetID() end
+    b.shown = services[scroll + n] ~= nil and n <= math.floor((ClassTrainerFrame.ScrollBox.height or 330) / 47)
+    b.scripts.OnClick = function(self) ClassTrainerFrame.selectedService = self:GetID(); drawRows() end
   end
   local s = services[ClassTrainerFrame.selectedService or 0]
   ClassTrainerTrainButton.enabled = s ~= nil and s.status == "available" and pet.total - pet.used >= s.cost
 end
+ClassTrainerFrame.ScrollBox.SetHeight = function(self, h) self.height = h; if h > 330 then scroll = 0 end; drawRows() end
 local bought
 ClassTrainerTrainButton.scripts.OnClick = function()
   local s = services[ClassTrainerFrame.selectedService]
@@ -468,11 +483,24 @@ do
   check("a trainable rank goes before one never learned", ns.NextRank(S.bite, c), 3)
 end
 check("swipe is off", ns.RankState(S.swipe, 1, ns.ReadContext(ns.familyById[4])), "unlearned")
-check("train ready for Blizzard's own pick", BeastTalentsTrain.enabled, true)
+check("nothing added yet", BeastTalentsTrain.enabled, false)
 
--- Collapsed: training a rank brings up the next one.
-tile("claw", 2):Click(); drawRows(); settle()
-BeastTalentsTrain:Click(); settle()
+-- Like talents: click to add, click again or right-click to take back, then Train.
+local points = BeastTalentsFrame.points
+local free = points.text
+tile("claw", 2):Click()
+check("click adds", tile("claw", 2).plus.shown and BeastTalentsTrain.text, "Train (1)")
+check("its cost is taken off", points.text, free - ns.RankCost(S.claw, 2, ns.ReadContext(ns.familyById[4])))
+check("nothing trained or selected yet", tostring(bought) .. ClassTrainerFrame.selectedService, "nil2")
+tile("claw", 2):Click()
+check("click again takes back", tile("claw", 2).plus.shown or BeastTalentsTrain.enabled or points.text ~= free, false)
+tile("claw", 2):Click(); tile("claw", 2):Click("RightButton")
+check("right-click takes back", BeastTalentsTrain.enabled, false)
+tile("claw", 2):Click("RightButton")
+check("right-click never adds", BeastTalentsTrain.enabled, false)
+tile("swipe"):Click()
+check("a locked rank can't be added", BeastTalentsTrain.enabled, false)
+tile("claw", 2):Click(); BeastTalentsTrain:Click(); settle()
 check("trained claw 2", bought, S.claw.ranks[2].spell)
 check("claw 3 is next", ranksOf("", "claw"), "1 2 3")
 check("with gold and gray arrows", tile("claw", 2).arrow.lit and tile("claw", 3).arrow.shown, true)
@@ -482,33 +510,42 @@ check("nothing left to fold", toggle("swipe") == nil, #S.swipe.ranks == 5)
 pet.knows[S.swipe.ranks[4].spell] = nil
 ns.OPTIONS[4].set("all")
 
--- Pick and train a visible rank.
-tile("claw", 3):Click()
-check("click selects Blizzard's row", ClassTrainerFrame.selectedService, 3)
-drawRows(); settle()
-check("train enabled", BeastTalentsTrain.enabled, true)
-BeastTalentsTrain:Click(); settle()
-check("trained claw 3", bought, S.claw.ranks[3].spell)
-check("claw 3 after", tile("claw", 3).frame.atlas, GOLD)
-check("train off after", BeastTalentsTrain.enabled, false)
+-- A higher rank covers the lower ones, and only one rank per skill is trained.
+tile("growl", 3):Click()
+check("lower ranks come along", tile("growl", 1).plus.shown and tile("growl", 2).plus.shown and BeastTalentsTrain.text, "Train (1)")
+tile("growl", 2):Click()
+check("clicking a lower one steps down", tile("growl", 2).plus.shown and not tile("growl", 3).plus.shown, true)
+tile("growl", 2):Click()
 
--- A rank scrolled out of view brings out Blizzard's list.
+-- Several at once, one of them scrolled out of view. Blizzard's list stays hidden.
 bought = nil
-tile("stamina", 2):Click(); settle()
-check("list comes out", ClassTrainerFrame.alpha, 1)
-check("tree moves aside", BeastTalentsFrame.point[4], 358)
-check("train stays off", BeastTalentsTrain.enabled, false)
-scroll = 4; drawRows(); settle()
-tile("stamina", 2):Click(); drawRows(); settle()
-check("selected after scrolling", ClassTrainerFrame.selectedService, 10)
--- If Blizzard's selection changes behind our back, Train must not buy it.
-ClassTrainerFrame.selectedService = 11
-BeastTalentsTrain.enabled = true
+tile("claw", 3):Click(); tile("stamina", 2):Click()
+check("two added", BeastTalentsTrain.text, "Train (2)")
+check("Blizzard's list stays away", ClassTrainerFrame.alpha .. " " .. BeastTalentsFrame.point[4], "0 16")
 BeastTalentsTrain:Click()
+check("both trained", pet.knows[S.claw.ranks[3].spell] and pet.knows[S.stamina.ranks[2].spell], true)
+check("the list is back to its size", ClassTrainerFrame.ScrollBox.height, 330)
+settle()
+check("gold after", tile("claw", 3).frame.atlas == GOLD and not tile("claw", 3).plus.shown, true)
+check("nothing left to train", BeastTalentsTrain.enabled, false)
+
+-- If the row can't be selected, Train must not buy what is.
+bought = nil
+local rowButton = ns.RowButton
+ns.RowButton = function() end
+ClassTrainerFrame.selectedService = 6; drawRows()
+tile("bite"):Click(); BeastTalentsTrain:Click()
 check("never trains something else", bought, nil)
-ClassTrainerFrame.selectedService = 10; drawRows(); settle()
-BeastTalentsTrain:Click(); settle()
-check("trained stamina 2", bought, S.stamina.ranks[2].spell)
+settle()
+check("still added, and says so", BeastTalentsTrain.text .. BeastTalentsFrame.detail.why.text, "Train (1)Not everything was trained. Press Train again, or use Blizzard's list.")
+ns.RowButton = rowButton
+function issecurevariable() return false end
+BeastTalentsTrain:Click()
+check("not with a tainted selection", bought, nil)
+issecurevariable = nil
+tile("bite"):Click()
+check("what's added counts against the rest", ns.RankState(S.fire, 1, { mine = true, level = 20, free = S.growl.ranks[3].cost + S.fire.ranks[1].cost - 1, planned = { growl = 3 },
+  petRank = function() return 0 end, learned = function() return true end }), "points")
 
 -- Not enough points.
 pet.used = 58; drawRows(); settle()
@@ -572,6 +609,15 @@ local T = BeastTalentsFrameTab
 check("tree fills the tab", T:IsShown() and T.point[4] == 300 and T.point[5] == 900, true)
 check("tab selected, Blizzard's not", beast.isSelected and primary.alpha == 0 and back.shown, true)
 check("no train button", T.detail.train.shown, false)
+find("Tab", "bite", 1):Click()
+check("the tab can plan too", find("Tab", "bite", 1).plus.shown, true)
+T.detail.open:Click()
+talents.scripts.OnHide(talents) -- the game may close the talents for Beast Training
+ClassTrainerFrame.shown = true; fire("TRAINER_SHOW")
+check("and the plan goes along to Beast Training", BeastTalentsFrame.shown and BeastTalentsTrain.text, "Train (1)")
+ClassTrainerFrame.shown = false; fire("TRAINER_CLOSED")
+beast:Click()
+check("closing forgets it", find("Tab", "bite", 1).plus.shown, false)
 check("can open Beast Training", T.detail.open.shown and T.detail.open.attr.type, "spell")
 -- Every family's tree, and following the pet.
 for _, f in ipairs(ns.FAMILIES) do

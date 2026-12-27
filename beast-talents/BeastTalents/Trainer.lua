@@ -95,6 +95,12 @@ end
 
 function ns.HasPet() return Read(UnitExists, "pet") and true or false end
 
+-- Tells pets apart. nil without a pet.
+function ns.PetKey()
+  local family = ns.PetFamily()
+  return family and family.id .. " " .. (Read(UnitName, "pet") or "") or nil
+end
+
 function ns.PetFamily()
   if not ns.HasPet() then return nil end
   local name, id = Read(UnitCreatureFamily, "pet")

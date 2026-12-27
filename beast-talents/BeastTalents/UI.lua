@@ -27,9 +27,9 @@ local ICON = "Interface\\Icons\\Ability_Hunter_BeastCall"
 -- Blizzard's own talent square, one frame per state, and the color of its number.
 local SQUARE = {
   has = "talents-node-square-yellow", ok = "talents-node-square-green",
-  off = "talents-node-square-gray", locked = "talents-node-square-locked",
+  planned = "talents-node-square-yellow", off = "talents-node-square-gray", locked = "talents-node-square-locked",
 }
-local COLORS = { has = { 1, 0.82, 0 }, ok = { 0.1, 1, 0.1 }, off = { 0.7, 0.7, 0.7 }, locked = { 0.6, 0.6, 0.6 } }
+local COLORS = { has = { 1, 0.82, 0 }, ok = { 0.1, 1, 0.1 }, planned = { 0.1, 1, 0.1 }, off = { 0.7, 0.7, 0.7 }, locked = { 0.6, 0.6, 0.6 } }
 
 local windows = {}                 -- [look] = { frame, tiles, toggles, cards, fonts, eui }
 local W                            -- the look in use, one of the above
@@ -40,6 +40,10 @@ local tiles, toggles, cards
 local petFamily                    -- family of the last pet seen out
 local family, pick                 -- shown family; pick = { key, rank, auto }
 local ctx
+local plan = {}                    -- ranks added but not trained yet: [skill] = rank
+local planPet                      -- the pet they're for
+local keepPlan                     -- Beast Training was just cast from the tree: the plan goes along
+local trainNote                    -- what the last press of Train left undone
 local expanded = {}                -- skills opened or folded by hand: [family id][key] = true or false
 local mode                         -- "trainer", "browse", "tab" or nil (closed)
 local beside = false               -- trainer mode: Blizzard's list is visible next to the tree
@@ -126,35 +130,144 @@ local function SamePick(a, b) return a and b and a.key == b.key and a.rank == b.
 
 local function Say(text, r, g, b) UIErrorsFrame:AddMessage(text, r or 1, g or 0.82, b or 0) end
 
--- Points a square at Blizzard's row for the rank it stands for.
-local function PrepareSelect(self)
+local function ReadContext()
+  ctx = ns.ReadContext(family)
+  local pet = ns.PetKey()
+  if pet ~= planPet then plan, planPet, trainNote = {}, pet, nil end
+  if not ctx.mine then return end
+  for key, rank in pairs(plan) do
+    if ctx.petRank(key) >= rank then plan[key] = nil end
+  end
+  if not next(plan) then trainNote = nil end
+  ctx.planned = plan
+end
+
+-- Like a talent: a click adds the rank, another click or a right-click takes it back.
+local function ClickSquare(self, button)
+  local p = self.pick
+  if not p or InCombatLockdown() then return end
+  pick = { key = p.key, rank = p.rank }
+  ReadContext()
+  local planned = ctx.mine and plan[p.key]
+  if planned and (planned == p.rank or button == "RightButton" and planned > p.rank) then
+    plan[p.key] = nil
+  elseif ctx.mine and button ~= "RightButton" and ns.CanPlan(ns.SKILLS[p.key], p.rank, ctx) then
+    plan[p.key] = p.rank
+  end
+  trainNote = nil
+  ns.Refresh()
+  if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
+end
+
+---------------------------------------------------------------------------
+-- Training
+---------------------------------------------------------------------------
+
+-- Only Blizzard's own buttons can train: select a row, then press Train. So one click
+-- on our Train runs a macro that clicks them for every rank that was added. It clicks
+-- through small secure buttons of ours, which look up the right one at that moment:
+--   BTTFit   makes the list long enough to hold every row, as rows scrolled out of
+--            view have no button. A right-click makes it short again.
+--   BTTRow1  the row of the first rank, and so on
+--   BTTBuy1  Blizzard's Train button, only if that very rank is selected
+-- Blizzard's code has to do all the work on its window. If ours did, the game would
+-- refuse to train. That's why the list is resized from a secure snippet.
+local MOST = 7                     -- ranks per press; a macro holds 255 characters
+local LIST_H = 330                 -- Blizzard's height for the list
+local queue = {}
+local fit
+local steps = {}                   -- what the last press did, for /beast debug
+ns.trainSteps = steps
+
+local function PrepareRow(self)
   if InCombatLockdown() then return end
   self:SetAttribute("clickbutton", nil)
-  if not self.pick then return end
-  pick = { key = self.pick.key, rank = self.pick.rank }
-  if mode ~= "trainer" then return end
-  ctx = ns.ReadContext(family)
-  local row = ctx.listed[pick.key] and ctx.listed[pick.key][pick.rank]
-  if not row or row.status == "used" then return end
-  local button = ns.RowButton(row.index)
-  if button then
-    self:SetAttribute("clickbutton", button)
-  elseif ns.RankState(ns.SKILLS[pick.key], pick.rank, ctx) == "ok" then
-    -- Scrolled out of view, and an addon can't scroll it without breaking the
-    -- Train button. Bring Blizzard's list out so the player can.
-    ns.SetBeside(true)
+  local p = queue[self:GetID()]
+  if not p or mode ~= "trainer" then return end
+  local listed = ns.ReadContext(family).listed[p.key]
+  local row = listed and listed[p.rank]
+  local button = row and ns.RowButton(row.index)
+  self:SetAttribute("clickbutton", button)
+  steps[#steps + 1] = p.key .. p.rank .. (button and " row clicked" or row and " row out of view" or " not listed")
+end
+
+local function PrepareBuy(self)
+  if InCombatLockdown() then return end
+  self:SetAttribute("clickbutton", nil)
+  local p = queue[self:GetID()]
+  if not p or mode ~= "trainer" then return end
+  local selected = SamePick(ns.BlizzardSelection(ns.ReadContext(family)), p)
+  local clean = not issecurevariable or issecurevariable(ClassTrainerFrame, "selectedService")
+  local ready = ClassTrainerTrainButton:IsEnabled()
+  if selected and clean and ready then self:SetAttribute("clickbutton", ClassTrainerTrainButton) end
+  steps[#steps + 1] = p.key .. p.rank .. (not selected and " not selected" or not clean and " selection is tainted"
+    or not ready and " Train is off" or " Train clicked")
+end
+
+local function BuildTraining()
+  if fit then return end
+  fit = CreateFrame("Button", "BTTFit", UIParent, "SecureHandlerClickTemplate")
+  fit:RegisterForClicks("AnyUp")
+  SecureHandlerSetFrameRef(fit, "list", ClassTrainerFrame.ScrollBox)
+  -- Asking for its size makes the game lay the list out now instead of next frame.
+  fit:SetAttribute("_onclick", [[
+    local list = self:GetFrameRef("list")
+    list:SetHeight(button == "RightButton" and self:GetAttribute("short") or self:GetAttribute("long"))
+    list:GetRect()
+    list:GetHeight()
+  ]])
+  fit:SetAttribute("short", LIST_H)
+  for i = 1, MOST do
+    local row = SecureClicker("BTTRow" .. i, UIParent)
+    row:SetID(i)
+    row:SetScript("PreClick", PrepareRow)
+    local buy = SecureClicker("BTTBuy" .. i, UIParent)
+    buy:SetID(i)
+    buy:SetScript("PreClick", PrepareBuy)
   end
 end
 
--- Only lets the click through if Blizzard would train exactly what we show.
+-- In the order of the tree.
+local function Planned()
+  local list = {}
+  for _, branch in ipairs(family.tree.branches) do
+    for _, key in ipairs(branch.lanes) do
+      if plan[key] then list[#list + 1] = { key = key, rank = plan[key] } end
+    end
+  end
+  return list
+end
+
 local function PrepareTrain(self)
   if InCombatLockdown() then return end
-  self:SetAttribute("clickbutton", nil)
+  self:SetAttribute("macrotext", nil)
   if mode ~= "trainer" then return end
-  ctx = ns.ReadContext(family)
-  if SamePick(ns.BlizzardSelection(ctx), pick) then
-    self:SetAttribute("clickbutton", ClassTrainerTrainButton)
+  ReadContext()
+  queue = ctx.mine and Planned() or {}
+  wipe(steps)
+  if #queue == 0 then return end
+  BuildTraining()
+  fit:SetAttribute("long", math.max(LIST_H, (GetNumTrainerServices() + 1) * (CLASS_TRAINER_SKILL_HEIGHT or 47)))
+  local lines = { "/click BTTFit" }
+  for i = 1, math.min(#queue, MOST) do
+    lines[#lines + 1] = "/click BTTRow" .. i
+    lines[#lines + 1] = "/click BTTBuy" .. i
   end
+  lines[#lines + 1] = "/click BTTFit RightButton"
+  self:SetAttribute("macrotext", table.concat(lines, "\n"))
+end
+
+-- The game answers a moment later. Whatever is still planned then wasn't trained.
+local function AfterTrain()
+  if #queue == 0 or mode ~= "trainer" then return end
+  trainNote = nil
+  local pressed = queue
+  C_Timer.After(2, function()
+    if mode ~= "trainer" or InCombatLockdown() or pressed ~= queue then return end
+    ReadContext()
+    if next(plan) then trainNote = "Not everything was trained. Press Train again, or use Blizzard's list." end
+    ns.Refresh()
+  end)
 end
 
 ---------------------------------------------------------------------------
@@ -314,9 +427,10 @@ local function TileTooltip(self)
   GameTooltip:Show()
 end
 
--- A clickable square for one rank of a skill. The layers and sizes of the talent look are those of Blizzard's own talent buttons.
+-- A square for one rank of a skill. The layers and sizes of the talent look are those of Blizzard's own talent buttons.
 local function CreateSquare(name)
-  local b = SecureClicker(Name(name), P)
+  local b = CreateFrame("Button", Name(name), P)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetSize(TILE, TILE)
   b.icon = b:CreateTexture(nil, "BORDER")
   b.dim = b:CreateTexture(nil, "BORDER", nil, 1)
@@ -359,20 +473,20 @@ local function CreateSquare(name)
     b.sel:SetDesaturated(true)
     b.sel:SetBlendMode("ADD")
   end
-  b:SetScript("PreClick", PrepareSelect)
-  b:SetScript("PostClick", function() ns.Refresh() end)
+  b:SetScript("OnClick", ClickSquare)
   b:SetScript("OnEnter", TileTooltip)
   b:SetScript("OnLeave", GameTooltip_Hide)
   return b
 end
 
--- state: has, ok, off (not now) or locked (not learned, or level too low).
+-- state: has, ok, planned, off (not now) or locked (not learned, or level too low).
 local function PaintSquare(b, state, selected)
   local gray = state == "off" or state == "locked"
   b.icon:SetDesaturated(gray)
   b.dim:SetShown(gray)
   b.dim:SetAlpha(state == "locked" and 0.7 or 0.25)
   b.sel:SetShown(selected)
+  b.plus:SetShown(state == "planned")
   if eui then
     if state == "ok" then b:SetBorder(eui.GetAccentColor())
     elseif gray then b:SetBorder(1, 1, 1, 0.15)
@@ -391,6 +505,16 @@ local function CreateTile(i)
   local b = CreateSquare("BeastTalentsTile" .. i)
   b.need = b:CreateFontString(nil, "OVERLAY", "SystemFont_Outline_Small")
   b.need:SetPoint("TOPLEFT", -3, 4)
+  -- Marks a rank that's added but not trained yet.
+  b.plus = CreateFrame("Frame", nil, b)
+  b.plus:SetSize(11, 11)
+  b.plus:SetPoint("BOTTOMRIGHT", 3, -3)
+  for i, size in ipairs({ { 11, 11 }, { 7, 1.5 }, { 1.5, 7 } }) do
+    local t = b.plus:CreateTexture(nil, "ARTWORK", nil, i)
+    t:SetSize(size[1], size[2])
+    t:SetPoint("CENTER")
+    if i == 1 then t:SetColorTexture(0, 0, 0, 0.85) else t:SetColorTexture(0.1, 1, 0.1) end
+  end
   if eui then
     eui.Font(b.need)
     W.fonts[#W.fonts + 1] = b.need
@@ -654,8 +778,9 @@ local function BuildDetails()
   d.train = SecureClicker(Name("BeastTalentsTrain"), P, "UIPanelButtonTemplate")
   d.train:SetSize(164, 24)
   d.train:SetPoint("BOTTOM", 0, barY)
-  d.train:SetText(TRAIN or "Train")
+  d.train:SetAttribute("type", "macro")
   d.train:SetScript("PreClick", PrepareTrain)
+  d.train:SetScript("PostClick", AfterTrain)
   SkinButton(d.train)
 
   -- Browsing: opens Beast Training itself, which then turns into the tree.
@@ -665,6 +790,7 @@ local function BuildDetails()
   d.open:SetText("Open Beast Training")
   d.open:SetAttribute("type", "spell")
   d.open:SetAttribute("spell", ns.SpellName(ns.BEAST_TRAINING, "Beast Training"))
+  d.open:SetScript("PostClick", function() keepPlan = true end)
   SkinButton(d.open)
 
   local list = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
@@ -949,9 +1075,9 @@ local function CenterHeading(card, width)
   card.icon:SetPoint("CENTER", card, "TOPLEFT", (width - 36 - 15 - nameW) / 2 + 18, -36)
 end
 
--- The ranks a folded skill shows: those the pet has, and the next one.
+-- The ranks a folded skill shows: those the pet has, and the next one or the one added.
 local function FoldedRanks(key)
-  local rank = ns.NextRank(ns.SKILLS[key], ctx)
+  local rank = math.max(ns.NextRank(ns.SKILLS[key], ctx), ctx.planned and ctx.planned[key] or 0)
   return ctx.mine and ctx.petRank(key) > 0 and 1 or rank, rank
 end
 
@@ -1076,7 +1202,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Not learned or too low a level is locked, like a talent row you can't reach yet.
-local LOOK = { has = "has", ok = "ok", unlearned = "locked", level = "locked" }
+local LOOK = { has = "has", ok = "ok", planned = "planned", unlearned = "locked", level = "locked" }
 
 local function RefreshTiles()
   local before -- the look of the rank before
@@ -1090,7 +1216,7 @@ local function RefreshTiles()
       tile.need:SetText(ns.RankLevel(skill, p.rank, ctx))
       local c = COLORS[look]
       tile.need:SetTextColor(c[1], c[2], c[3])
-      PaintArrow(tile.arrow, before == "has" and (look == "has" or look == "ok"))
+      PaintArrow(tile.arrow, (before == "has" or before == "planned") and (look == "has" or look == "ok" or look == "planned"))
       before = look
     end
   end
@@ -1145,31 +1271,20 @@ local function RefreshDetails()
   if state == "unlearned" and skill.wild and not beasts then
     text = "You haven't learned this rank. The beast list has none that teaches it."
   end
-  local ready = false
-  if training and state == "ok" then
-    ready = SamePick(ns.BlizzardSelection(ctx), pick) and ClassTrainerTrainButton:IsEnabled()
-    if not ready then
-      local row = ctx.listed[pick.key][pick.rank]
-      if not ns.RowButton(row.index) then
-        text, good = "Scroll to this rank in Blizzard's list on the left, then click its square again.", nil
-      else
-        text, good = "Click its square to select it.", nil
-      end
-    end
-  end
+  local count = 0
+  for _ in pairs(ctx.planned or {}) do count = count + 1 end
+  if training and trainNote then text, good = trainNote, false end
   d.why:SetText(text)
   if good then d.why:SetTextColor(0.3, 1, 0.3)
   elseif good == false then d.why:SetTextColor(1, 0.45, 0.4)
   else d.why:SetTextColor(1, 0.82, 0) end
-  d.train:SetEnabled(ready)
+  d.train:SetText((TRAIN or "Train") .. (count > 0 and " (" .. count .. ")" or ""))
+  d.train:SetEnabled(count > 0)
 end
 
--- Until the player picks something, show what Blizzard's window has selected, or
--- else the first skill that can be trained.
+-- Until the player picks something, show the first skill that can be trained.
 local function DefaultPick()
   if pick and not pick.auto then return end
-  local s = mode == "trainer" and ns.BlizzardSelection(ctx)
-  if s then pick = { key = s.key, rank = s.rank } return end
   for _, branch in ipairs(family.tree.branches) do
     for _, key in ipairs(branch.lanes) do
       local rank, ready = ns.NextRank(ns.SKILLS[key], ctx)
@@ -1188,7 +1303,7 @@ function ns.Refresh()
     petFamily = f
     if f ~= family then ns.ShowFamily(f) return end
   end
-  ctx = ns.ReadContext(family)
+  ReadContext()
   UpdateLayout()
   DefaultPick()
   -- The details are always for a square that shows.
@@ -1198,7 +1313,7 @@ function ns.Refresh()
   RefreshDetails()
 
   P.pointsLabel:SetText(ctx.mine and ctx.free and "Training points" or "")
-  P.points:SetText(ctx.mine and ctx.free or "")
+  P.points:SetText(ctx.mine and ns.PointsLeft(ctx) or "")
   if P.pointsBox then P.pointsBox:SetShown(ctx.mine and ctx.free ~= nil) end
   PaintCare(P.care)
   if P.titleText then
@@ -1283,6 +1398,7 @@ end
 local function Open(newMode, f)
   UseLook(newMode)
   mode, pick, P.x, P.y = newMode, nil, nil, nil
+  keepPlan = false
   petFamily = ns.PetFamily() or petFamily
   UseFamily(f)
   P:Show()
@@ -1359,7 +1475,8 @@ end
 -- However the window went away, Blizzard's must never stay invisible.
 function ns.OnWindowHidden()
   mode, beside = nil, false
-  if not reopen then expanded = {} end -- the next visit starts from the option (or the saved view)
+  if not reopen and not keepPlan then plan = {} end
+  if not reopen then expanded, trainNote = {}, nil end -- the next visit starts from the option (or the saved view)
   if ClassTrainerFrame then ClassTrainerFrame:SetAlpha(1) end
   ns.PaintTabs(false)
   GameTooltip_Hide()
