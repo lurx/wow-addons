@@ -6,6 +6,7 @@ local _, ns = ...
 -- secure button, for Beast Training, is kept apart from it (see ArmCaster).
 
 local tracker, caster, UpdateMini
+local FILTER_ICON = "Interface\\Icons\\Ability_Hunter_BeastTaming"
 local inCombat = false
 
 -- How it looks: only what the player changed is saved, in ns.db.look.
@@ -31,6 +32,92 @@ local function SetLook(key, value)
   UpdateMini()
 end
 
+---------------------------------------------------------------------------
+-- Which pets' abilities to show
+---------------------------------------------------------------------------
+
+-- Saved per character in charDB.petFilter: "all", "stabled", "current" or one pet as
+-- { number, name, family }. Until the player picks, it's the stabled pets, or the
+-- current pet if there are none.
+
+local function PetText(pet)
+  local family = pet.family and ns.familyById[pet.family]
+  return (pet.name or "Your pet") .. (family and family.name ~= pet.name and " (" .. family.name .. ")" or "")
+end
+
+-- Returns the families to show, as { [id] = true } or nil for all, then the kind of
+-- filter, what to call it, and a line for when it has no pet to go by.
+local function Filter()
+  local choice, stabled, current = ns.charDB.petFilter, ns.StabledPets(), ns.CurrentPet()
+  if not choice then choice = #stabled > 0 and "stabled" or current and "current" or "all" end
+  local families = {}
+  if choice == "all" then return nil, "all", "all pet types" end
+  if choice == "current" then
+    if not current then return families, "current", "your current pet", "You have no current pet." end
+    if current.family then families[current.family] = true end
+    return families, "current", PetText(current)
+  end
+  if choice == "stabled" then
+    -- The current pet belongs to them: it only left the stable to come along.
+    for _, pet in ipairs(stabled) do if pet.family then families[pet.family] = true end end
+    if current and current.family then families[current.family] = true end
+    return families, "stabled", "your pets", not next(families) and "You have no pets." or nil
+  end
+  local known = current ~= nil or #stabled > 0
+  for i = 0, #stabled do
+    local pet = i == 0 and current or stabled[i]
+    if pet and pet.number == choice.number then choice, known = pet, false break end
+  end
+  if known then return families, "pet", choice.name, (choice.name or "That pet") .. " isn't with you anymore." end
+  if choice.family then families[choice.family] = true end
+  return families, "pet", PetText(choice)
+end
+
+local function Uses(families, key)
+  if not families then return true end
+  for id in pairs(families) do
+    for _, branch in ipairs(ns.familyById[id].tree.branches) do
+      for _, lane in ipairs(branch.lanes) do
+        if lane == key then return true end
+      end
+    end
+  end
+  return false
+end
+
+local function SetFilter(choice)
+  ns.charDB.petFilter = choice
+  ns.UpdateTracker()
+  UpdateMini()
+end
+
+local function FilterMenu(owner)
+  GameTooltip:Hide()
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    local function Radio(menu, text, kind, pet)
+      menu:CreateRadio(text, function()
+        local _, now = Filter()
+        local choice = ns.charDB.petFilter
+        return now == kind and (not pet or type(choice) == "table" and choice.number == pet.number)
+      end, function()
+        SetFilter(pet and { number = pet.number, name = pet.name, family = pet.family } or kind)
+        return MenuResponse and MenuResponse.CloseAll
+      end)
+    end
+    root:CreateTitle("Show abilities for")
+    Radio(root, "All pet types", "all")
+    Radio(root, "All stabled pet types", "stabled")
+    local pets, stabled, current = root:CreateButton("Specific pet"), ns.StabledPets(), ns.CurrentPet()
+    if current and current.number then Radio(pets, PetText(current) .. ", current", "pet", current) end
+    for _, pet in ipairs(stabled) do
+      Radio(pets, PetText(pet) .. (pet.level and ", level " .. pet.level or ""), "pet", pet)
+    end
+    if #stabled == 0 and not (current and current.number) then pets:CreateTitle("No pets found") end
+    Radio(root, "Current pet", "current")
+  end)
+end
+
 -- What can be learned here: { key, rank, beasts = all in this zone, near = those to
 -- list } in order of pet level. Beasts above the hunter's level are only listed with
 -- that option on; otherwise it also returns how many ranks only they teach.
@@ -38,8 +125,9 @@ function ns.ZoneAbilities()
   local list, tooHigh = {}, 0
   local zone = ns.ZoneName()
   if not zone then return list, tooHigh end
+  local families = Filter()
   for key, skill in pairs(ns.SKILLS) do
-    for rank in ipairs(skill.ranks) do
+    for rank in ipairs(Uses(families, key) and skill.ranks or {}) do
       local here, near = {}, {}
       for _, beast in ipairs(ns.Beasts(skill, rank) or {}) do
         if beast.zone == zone then
@@ -162,6 +250,15 @@ local function StableTooltip(self)
     if mark and i == 1 then GameTooltip:AddDoubleLine(text .. " (closest)", s.spot, 0.1, 1, 0.1, 0.1, 1, 0.1)
     else GameTooltip:AddDoubleLine(text, s.spot, 1, 1, 1, 0.7, 0.7, 0.7) end
   end
+  GameTooltip:Show()
+end
+
+local function FilterTooltip(self)
+  local _, _, name, problem = Filter()
+  Own(self)
+  GameTooltip:SetText("Abilities for " .. name, 1, 0.82, 0)
+  if problem then GameTooltip:AddLine(problem, 1, 0.35, 0.3, true) end
+  GameTooltip:AddLine("Click to choose other pets.", 0.7, 0.7, 0.7)
   GameTooltip:Show()
 end
 
@@ -293,7 +390,18 @@ local function CreateTracker()
   train:SetScript("OnClick", function() -- only in combat: else the click lands on the secure button
     if InCombatLockdown() then UIErrorsFrame:AddMessage("Beast Talents: Available after combat", 1, 0.82, 0) end
   end)
-  header.text:SetPoint("RIGHT", train, "LEFT", -4, 0)
+  local filter = CreateFrame("Button", nil, header)
+  header.filter = filter
+  filter:SetSize(16, 16)
+  filter:SetPoint("RIGHT", train, "LEFT", -4, 0)
+  filter.icon = filter:CreateTexture(nil, "ARTWORK")
+  filter.icon:SetAllPoints()
+  filter.icon:SetTexture(FILTER_ICON)
+  filter.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  filter:SetScript("OnEnter", FilterTooltip)
+  filter:SetScript("OnLeave", GameTooltip_Hide)
+  filter:SetScript("OnClick", FilterMenu)
+  header.text:SetPoint("RIGHT", filter, "LEFT", -4, 0)
   header.text:SetWordWrap(false)
   header:RegisterForDrag("LeftButton")
   header:SetScript("OnDragStart", function()
@@ -486,7 +594,9 @@ function ns.UpdateTracker()
   for i = #list + 1, #tracker.rows do tracker.rows[i]:Hide() end
 
   local x = Look("icons") and not empty and Look("iconSize") + 10 or 10
-  tracker.more:SetText(empty and "Nothing to learn here." or tooHigh > 0 and "+" .. tooHigh .. " from beasts above your level" or "")
+  local _, kind, name, problem = Filter()
+  local nothing = problem or "Nothing to learn here" .. (kind == "all" and "." or " for " .. name .. ".")
+  tracker.more:SetText(empty and nothing or tooHigh > 0 and "+" .. tooHigh .. " from beasts above your level" or "")
   Style(tracker.more, "ObjectiveTrackerLineFont", Look("textSize"), Look("spotColor"))
   tracker.more:SetPoint("TOPLEFT", x, -y)
   tracker.more:SetWidth(Look("width") - x)
@@ -510,19 +620,20 @@ end
 
 -- A LibDataBroker source, which EllesmereUI's data bars take in through their Broker
 -- Plugin segment, as other bars do. The bar draws it, so it follows all of the bar's own
--- rules. The icon is Beast Training; the text is one inline icon for the stable masters
--- and one for each ability of the zone. Works with the tracker itself off.
+-- rules. The icon is Beast Training; the text is an inline icon each for the pet filter,
+-- the stable masters and every ability of the zone. Works with the tracker itself off.
 local STABLE = "|TInterface\\Minimap\\Tracking\\StableMaster:0|t"
 local broker, watcher, spot
-local cells = {} -- what each inline icon stands for: "stable" or an entry of ns.ZoneAbilities()
+local cells = {} -- what each inline icon stands for: "filter", "stable" or an entry of ns.ZoneAbilities()
+local INLINE = "|T%s:0:0:0:0:64:64:5:59:5:59|t"
 
 function UpdateMini()
   if not broker then return end
-  local icons = { STABLE }
-  cells = { "stable" }
+  local icons = { INLINE:format(FILTER_ICON), STABLE }
+  cells = { "filter", "stable" }
   for i, entry in ipairs((ns.ZoneAbilities())) do
-    icons[i + 1] = ("|T%s:0:0:0:0:64:64:5:59:5:59|t"):format(ns.SKILLS[entry.key].icon)
-    cells[i + 1] = entry
+    icons[i + 2] = INLINE:format(ns.SKILLS[entry.key].icon)
+    cells[i + 2] = entry
   end
   broker.text = table.concat(icons, " ")
   local shade = inCombat and 0.4 or 1 -- Beast Training can't be cast now
@@ -595,7 +706,8 @@ local function WatchMouse(self)
     spot:SetSize(width / scale, height / scale)
     spot:ClearAllPoints()
     spot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / scale, top / scale)
-    if cell == "train" then TrainTooltip(spot) elseif cell == "stable" then StableTooltip(spot) else RowTooltip(spot) end
+    if cell == "train" then TrainTooltip(spot) elseif cell == "stable" then StableTooltip(spot)
+    elseif cell == "filter" then FilterTooltip(spot) else RowTooltip(spot) end
   end
   if cell == "train" and not (caster and caster:IsShown()) then ArmCaster(spot) end
 end
@@ -616,7 +728,9 @@ local function StartMini()
     OnEnter = function(button) watcher.button = button; watcher:Show() end,
     OnLeave = function() watcher:Hide() end,
     OnClick = function(button)
-      if InCombatLockdown() and CellUnderMouse(button) == "train" then
+      local cell = CellUnderMouse(button)
+      if cell == "filter" then FilterMenu(button)
+      elseif cell == "train" and InCombatLockdown() then
         UIErrorsFrame:AddMessage("Beast Talents: Available after combat", 1, 0.82, 0)
       end
     end,
@@ -648,10 +762,11 @@ function ns.StartTracker()
   StartMini()
   local frame = CreateFrame("Frame")
   for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "CHAT_MSG_SYSTEM",
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+    "UNIT_PET", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     frame:RegisterEvent(event)
   end
-  frame:SetScript("OnEvent", function(_, event)
+  frame:SetScript("OnEvent", function(_, event, unit)
+    if event == "UNIT_PET" and unit ~= "player" then return end
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
       inCombat = event == "PLAYER_REGEN_DISABLED"
       if inCombat then

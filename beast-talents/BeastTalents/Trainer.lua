@@ -106,6 +106,46 @@ local function PlayerPlace()
   if spot then return WorldPlace(map, spot) end
 end
 
+-- A pet out of the game's stable list, as { number, name, level, family = our id }.
+local function PetRow(info)
+  return Read(function()
+    for _, key in ipairs({ "petNumber", "name", "level", "familyName", "icon" }) do
+      if issecretvalue and issecretvalue(info[key]) then return nil end
+    end
+    local family
+    for _, f in ipairs(ns.FAMILIES) do
+      -- The icon is the family's own, and the same in every language.
+      if f.name == info.familyName or not family and f.icon == info.icon then family = f.id end
+    end
+    return { number = info.petNumber, name = info.name, level = info.level, family = family }
+  end)
+end
+
+-- The pets in the stable. The game tells anywhere, as far as is known; in case it
+-- doesn't, the last list is kept for this character. Pets only move at a stable master,
+-- so an empty list is only believed there.
+function ns.StabledPets()
+  local list = {}
+  for _, info in ipairs(Read(C_StableInfo and C_StableInfo.GetStabledPetList) or {}) do
+    local row = info.slotID ~= 1 and PetRow(info)
+    if row then list[#list + 1] = row end
+  end
+  if #list > 0 or Read(C_StableInfo and C_StableInfo.IsAtStableMaster) == true then ns.charDB.stabled = list end
+  return ns.charDB.stabled or {}
+end
+
+-- The current pet, also while it's dismissed: the first slot is its own.
+function ns.CurrentPet()
+  local info = Read(C_StableInfo and C_StableInfo.GetStablePetInfo, 1)
+  local pet = type(info) == "table" and info.petNumber and PetRow(info) or nil
+  local family = ns.PetFamily()
+  if family then -- it's out: the game tells for sure
+    pet = pet or { name = Read(UnitName, "pet"), level = Read(UnitLevel, "pet") }
+    pet.family = family.id
+  end
+  return pet
+end
+
 function ns.OnFlightPath() return Read(UnitOnTaxi, "player") == true end
 
 -- The stable masters this player can use in the current zone: a list of { zone, name,

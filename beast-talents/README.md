@@ -51,6 +51,11 @@ Click **Show zone tracker** at the bottom of the Beast Talents window, or turn o
 - Click the header to fold the list, drag it to move it.
 - The X on the header hides the tracker, also when its position is locked. The same button brings it back.
 - A list longer than **Max height** scrolls with the mouse wheel, also in combat. The bar on the right shows where you are.
+- Click the pet icon on the header to choose whose abilities it shows, remembered for each character:
+  - **All pet types**
+  - **All stabled pet types**, with your current pet. This is what you start with.
+  - **Specific pet:** one of your pets, by name.
+  - **Current pet**, also while it's dismissed. You start with this one if your stable is empty.
 - Hover the stable icon on the header for the stable masters your faction can use in this zone, with their town and coordinates. If there are several, the closest to you is green, except on a flight path. If there's none, it shows the zone with the closest one on this continent.
 - Click the Beast Training icon next to it to cast Beast Training and open the tree, even if you kept Blizzard's window in the options. Without a pet out it opens the tree for browsing. In combat it says "Available after combat".
 - An ability leaves the list when you learn it. In cities and zones with nothing for you it says so. **Hide when there's nothing to learn** in the options hides the tracker there instead.
@@ -73,6 +78,7 @@ The zone's abilities as a row of icons on a data bar, next to the Beast Training
 2. Under **Plugin**, pick **Beast Talents**.
 
 - Hover an icon for the same details as in the zone tracker.
+- Click the pet icon to choose whose abilities it shows. The zone tracker shares that choice.
 - Click the Beast Training icon to open the tree. In combat it's dimmed and says "Available after combat".
 - The bar draws the segment, so placement, size, visibility, profiles and Unlock Mode are the bar's own. Text Scale sizes the icons. **Show Icon** is the Beast Training icon, **Show Text** the rest.
 - Other addons that show LibDataBroker sources can list it too.

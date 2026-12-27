@@ -829,6 +829,7 @@ check("kept for the bug report", BeastTalentsCharDB.log[#BeastTalentsCharDB.log]
 
 -- The zone tracker: off at first, then what this zone still teaches.
 check("no tracker by default", BeastTalentsTracker, nil)
+BeastTalentsCharDB.petFilter = "all"
 trackerOption("Track pet abilities in this zone").set(true)
 local K = BeastTalentsTracker
 local function entries()
@@ -1086,17 +1087,78 @@ check("still there where nothing is taught", K.shown, true)
 zoneText = "zone148"; ns.UpdateTracker(); check("and back", K.shown, true)
 trackerOption("Track pet abilities in this zone").set(false)
 check("turned off", K.shown, false)
--- The data bar segment, with the tracker off. A bar shows its icon at 1000 to 1014 and
--- then, from 1020, a text whose icons take 20 each.
+-- Whose abilities: the menu's four choices.
+zoneText = "zone148"; hunterLevel = 60
+trackerOption("Track pet abilities in this zone").set(true)
+local radios
+local function Menu(prefix)
+  local menu = {}
+  function menu:CreateTitle(text) radios[prefix .. text] = {} end
+  function menu:CreateButton(text) return Menu(prefix .. text .. " > ") end
+  function menu:CreateRadio(text, on, set) radios[prefix .. text] = { on = on, set = set } end
+  return menu
+end
+MenuUtil = { CreateContextMenu = function(owner, fill) radios = {}; fill(owner, Menu("")) end }
+local function choose(text) K.header.filter:Click(); radios[text].set() end
+local function on() K.header.filter:Click(); local t = {}; for text, r in pairs(radios) do if r.on and r.on() then t[#t + 1] = text end end; table.sort(t); return table.concat(t, ", ") end
+local function families()
+  local t = {}
+  for _, e in ipairs(ns.ZoneAbilities()) do
+    for _, f in ipairs(ns.FAMILIES) do for _, b in ipairs(f.tree.branches) do for _, l in ipairs(b.lanes) do if l == e.key then t[f.name] = true end end end end
+  end
+  return t
+end
+local everything, stable, atStable, petBefore = #ns.ZoneAbilities(), {}, false, pet
+check("all types", on(), "All pet types")
+C_StableInfo.GetStabledPetList = function() return stable end
+C_StableInfo.IsAtStableMaster = function() return atStable end
+local slot1 = { petNumber = 7, name = "Honey", level = 20, familyName = "Bear", icon = 132183, slotID = 1 }
+C_StableInfo.GetStablePetInfo = function() return slot1 end
+BeastTalentsCharDB.petFilter = nil
+pet = { family = "Bear", id = 4, level = 20, total = 60, used = 0, knows = {} }; ns.UpdateTracker()
+check("no stabled pets: the current one", on(), "Current pet")
+local bearOnly = #ns.ZoneAbilities()
+check("fewer than for all", bearOnly < everything, true)
+for _, e in ipairs(ns.ZoneAbilities()) do check("a bear can use " .. e.key, families().Bear, true) end
+stable = { { petNumber = 8, name = "Whiskers", level = 16, familyName = "chat", icon = 132185, slotID = 2 }, { petNumber = 9, name = "Webby", level = 12, familyName = "Spider", icon = 1, slotID = 3 } }
+ns.UpdateTracker()
+check("with stabled pets: those", on(), "All stabled pet types")
+check("with the current one", #ns.ZoneAbilities() >= bearOnly and families().Bear, true)
+check("known by icon in another language", ns.StabledPets()[1].family, 2)
+check("the list is kept", #BeastTalentsCharDB.stabled, 2)
+stable = {}
+check("an empty answer away from a stable isn't believed", #ns.StabledPets(), 2)
+atStable = true; check("at a stable master it is", #ns.StabledPets(), 0)
+atStable = false
+stable = { { petNumber = 9, name = "Webby", level = 12, familyName = "Spider", icon = 132196, slotID = 2 } }
+choose("Specific pet > Webby (Spider), level 12")
+check("one pet, remembered", on() .. BeastTalentsCharDB.petFilter.number, "Specific pet > Webby (Spider), level 129")
+K.header.filter:Click(); check("the current one is there too", radios["Specific pet > Honey (Bear), current"] ~= nil, true)
+zoneText = "nowhere"; ns.UpdateTracker()
+check("says for whom there's nothing", K.more.text, "Nothing to learn here for Webby (Spider).")
+stable = { { petNumber = 8, name = "Whiskers", level = 16, familyName = "Cat", icon = 132185, slotID = 2 } }; ns.UpdateTracker()
+check("a pet that's gone", K.more.text, "Webby isn't with you anymore.")
+slot1 = { petNumber = 9, name = "Webby", level = 12, familyName = "Spider", icon = 132196, slotID = 1 }; pet = nil; ns.UpdateTracker()
+check("taken out of the stable it's still the one", K.more.text, "Nothing to learn here for Webby (Spider).")
+choose("Current pet"); check("the current one, dismissed", K.more.text, "Nothing to learn here for Webby (Spider).")
+slot1 = nil; ns.UpdateTracker(); check("no current pet", K.more.text, "You have no current pet.")
+combat = true; choose("All pet types"); combat = false
+check("can change in combat", K.more.text, "Nothing to learn here.")
+zoneText = "zone148"; ns.UpdateTracker(); check("everything again", #ns.ZoneAbilities(), everything)
+pet, C_StableInfo.GetStabledPetList = petBefore, nil
+trackerOption("Track pet abilities in this zone").set(false)
+
+-- The data bar segment, with the tracker off. A bar shows its icon at 980 to 994 and
+-- then, from 1000, a text whose icons take 20 each, the first of which is the pet filter.
 local broker = brokers["Beast Talents"]
 local function icons(s) return select(2, s:gsub("|T", "")) end
 trackerEvent("SPELLS_CHANGED"); settle()
-check("an icon for the stables and each ability", icons(broker.text), 1 + #ns.ZoneAbilities())
+check("an icon for the filter, the stables and each ability", icons(broker.text), 2 + #ns.ZoneAbilities())
 local bar = CreateFrame("Button", nil, UIParent)
 local barIcon, barText = bar:CreateTexture(), bar:CreateFontString()
 function bar:GetRegions() return barIcon, barText end
-barIcon.left, barIcon.top, barIcon.width, barIcon.height = 1000, 30, 14, 14
-barText.left, barText.top, barText.width, barText.height = 1020, 30, 20 * icons(broker.text), 14
+barIcon.left, barIcon.top, barIcon.width, barIcon.height = 980, 30, 14, 14
+barText.left, barText.top, barText.width, barText.height = 1000, 30, 20 * icons(broker.text), 14
 barText.text, barText.justify = broker.text, "LEFT"
 function barText:GetUnboundedStringWidth() return 20 * icons(self.text) end
 function barText:GetNumLines() return self.lines or 1 end
@@ -1116,10 +1178,12 @@ check("the stable icon", hover(1025):find("table master") ~= nil, true)
 local here = ns.ZoneAbilities()
 check("the first ability", hover(1045), ns.SkillName(S[here[1].key]) .. " (Rank " .. here[1].rank .. ")")
 check("the second", hover(1065), ns.SkillName(S[here[2].key]) .. " (Rank " .. here[2].rank .. ")")
-check("past the end", hover(1020 + 20 * icons(broker.text) + 5), nil)
+check("the pet filter", hover(1005), "Abilities for all pet types")
+radios = nil; broker.OnClick(bar); check("opens its menu", radios["Current pet"] ~= nil, true)
+check("past the end", hover(1000 + 20 * icons(broker.text) + 5), nil)
 check("no secure button for those", cast.shown, false)
-check("Beast Training", hover(1007), "Beast Training")
-check("ready to cast, over the icon", cast.shown and cast.point[4] .. " " .. cast.point[5], "1000 30")
+check("Beast Training", hover(987), "Beast Training")
+check("ready to cast, over the icon", cast.shown and cast.point[4] .. " " .. cast.point[5], "980 30")
 check("the bar isn't locked by it", bar.secure, nil)
 broker.OnLeave(bar); cast.scripts.OnLeave(cast)
 check("leaving ends it", watch.shown or cast.shown, false)
@@ -1127,19 +1191,19 @@ check("leaving ends it", watch.shown or cast.shown, false)
 barText.justify, barText.width, barText.lines = "CENTER", 40, math.ceil(icons(broker.text) / 2)
 barText.height = 14 * barText.lines
 broker.OnEnter(bar)
-check("second line, first icon", hover(1025, 10), ns.SkillName(S[here[2].key]) .. " (Rank " .. here[2].rank .. ")")
+check("second line, first icon", hover(1005, 10), ns.SkillName(S[here[1].key]) .. " (Rank " .. here[1].rank .. ")")
 broker.OnLeave(bar)
 trackerEvent("PLAYER_REGEN_DISABLED"); combat, message = true, nil
 check("dimmed in combat", broker.iconR, 0.4)
-broker.OnEnter(bar); hover(1007); broker.OnClick(bar)
+broker.OnEnter(bar); hover(987); broker.OnClick(bar)
 check("can't cast in combat, and says so", cast.shown or message, "Beast Talents: Available after combat")
 hover(1025); broker.OnClick(bar)
 combat = false; trackerEvent("PLAYER_REGEN_ENABLED")
-hover(1007); check("ready again after it", cast.shown and broker.iconR, 1)
+hover(987); check("ready again after it", cast.shown and broker.iconR, 1)
 cast.under = bar; bar.shown = false; cast.scripts.OnUpdate(cast); watch.scripts.OnUpdate(watch)
 check("gone with the bar", cast.shown or watch.shown, false)
 zoneText = "nowhere"; trackerEvent("ZONE_CHANGED_NEW_AREA"); settle()
-check("only the stables where nothing is taught", icons(broker.text), 1)
+check("only the filter and stables where nothing is taught", icons(broker.text), 2)
 check("the tracker stayed off", K.shown, false)
 GameTooltip.SetText, GameTooltip.IsOwned, GameTooltip.Hide = nil, nil, nil
 zoneText = "zone148"
