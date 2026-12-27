@@ -10,7 +10,7 @@ local inCombat = false
 
 -- How it looks: only what the player changed is saved, in ns.db.look.
 local DEFAULTS = {
-  hideCombat = false, hideInstance = false,
+  hideEmpty = false, hideCombat = false, hideInstance = false,
   back = 0, backColor = { 0, 0, 0 }, border = 0, borderColor = { 0.4, 0.4, 0.4 }, -- back: percent
   headerStyle = "auto", headerSize = 14, headerMode = "auto", headerColor = { 1, 0.82, 0 },
   font = "auto", outline = "auto", titleSize = 12, textSize = 12,
@@ -445,9 +445,11 @@ function ns.UpdateTracker()
   DisarmCaster() -- the icon may move or go; if it stays under the mouse, that arms it again
   local list, tooHigh = {}, 0
   local hidden = Look("hideCombat") and inCombat or Look("hideInstance") and IsInInstance()
-  if ns.db.tracker and not hidden then list, tooHigh = ns.ZoneAbilities() end
+  local show = ns.db.tracker and not hidden
+  if show then list, tooHigh = ns.ZoneAbilities() end
   if not Look("count") then tooHigh = 0 end
-  if #list + tooHigh == 0 then
+  local empty = #list + tooHigh == 0
+  if not show or empty and Look("hideEmpty") then
     if tracker then tracker:Hide() end
     return
   end
@@ -469,12 +471,12 @@ function ns.UpdateTracker()
   end
   for i = #list + 1, #tracker.rows do tracker.rows[i]:Hide() end
 
-  local x = Look("icons") and Look("iconSize") + 10 or 10
-  tracker.more:SetText(tooHigh > 0 and "+" .. tooHigh .. " from beasts above your level" or "")
+  local x = Look("icons") and not empty and Look("iconSize") + 10 or 10
+  tracker.more:SetText(empty and "Nothing to learn here." or tooHigh > 0 and "+" .. tooHigh .. " from beasts above your level" or "")
   Style(tracker.more, "ObjectiveTrackerLineFont", Look("textSize"), Look("spotColor"))
   tracker.more:SetPoint("TOPLEFT", x, -y)
   tracker.more:SetWidth(Look("width") - x)
-  tracker.listHeight = tooHigh > 0 and y + tracker.more:GetStringHeight() or y - Look("gap")
+  tracker.listHeight = (empty or tooHigh > 0) and y + tracker.more:GetStringHeight() or y - Look("gap")
   -- Longer than allowed: the list scrolls. The background covers what shows.
   local height = math.min(tracker.listHeight, Look("maxHeight"))
   tracker.body:SetSize(Look("width"), tracker.listHeight)
@@ -553,7 +555,7 @@ end
 ns.TRACKER_OPTIONS = {
   { title = "TRACKER",
     { text = "Track pet abilities in this zone",
-      note = function() return "What you can still learn by taming here. Hidden when there's nothing." end,
+      note = function() return "What you can still learn by taming here." end,
       get = function() return ns.db.tracker end,
       set = function(on) ns.SetTracker(on) end },
     { text = "Lock position",
@@ -562,6 +564,7 @@ ns.TRACKER_OPTIONS = {
       set = function(on) ns.db.trackerLocked = on end },
     Slider("maxHeight", "Max height (a longer list scrolls)", 60, 1000, 10),
     Slider("width", "Width", 180, 500, 5),
+    Part("hideEmpty", "Hide when there's nothing to learn"),
     Part("hideCombat", "Hide in combat"),
     Part("hideInstance", "Hide in dungeons and raids"),
     { text = "Reset position", button = true,
