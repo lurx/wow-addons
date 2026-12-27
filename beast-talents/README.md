@@ -70,7 +70,11 @@ The same page sets how it looks:
 - **Layout:** growing down from the header or up from it, icon size and spacing.
 - **Content:** icons, pet types, coordinates, how many beasts per ability, and whether to list or count the ones above your level.
 
-## Mini tracker for EllesmereUI's data bars
+## For EllesmereUI's data bars
+
+Beast Talents has two segments for the bars, the mini tracker and your pet's status. Add a **Broker Plugin** segment for each one you want.
+
+### Mini tracker
 
 The zone's abilities as a row of icons on a data bar, next to the Beast Training and stable master icons. It works with the zone tracker on or off.
 
@@ -81,7 +85,16 @@ The zone's abilities as a row of icons on a data bar, next to the Beast Training
 - Click the pet icon to choose whose abilities it shows. The zone tracker shares that choice.
 - Click the Beast Training icon to open the tree. In combat it's dimmed and says "Available after combat".
 - The bar draws the segment, so placement, size, visibility, profiles and Unlock Mode are the bar's own. Text Scale sizes the icons. **Show Icon** is the Beast Training icon, **Show Text** the rest.
-- Other addons that show LibDataBroker sources can list it too.
+
+### Pet status
+
+Pick **Beast Talents: pet status** under **Plugin**. It shows a smiley and a bar for your pet's happiness, its loyalty with an arrow while that goes up or down, and a food icon. Hover the food for what your pet eats, and the rest for the details.
+
+- The game can keep the exact happiness from addons. The bar then stays at the last amount known, within the third for your pet's mood.
+- Move the mouse over it once after changing the bar's Text Scale, so the happiness bar gets the same size.
+- Without a pet out it says so. The food icon stays for your current pet.
+
+Other addons that show LibDataBroker sources can list both.
 
 ## Looks
 

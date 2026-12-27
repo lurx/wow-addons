@@ -50,6 +50,11 @@ function Frame:GetStringWidth()
   while p do if p == GameTooltip then error("the game hides the width of texts in a tooltip") end; p = p.parent end
   return 80
 end
+-- An icon is 20 wide and a letter 5; spaces take nothing.
+function Frame:GetUnboundedStringWidth()
+  local text, icons = (self.text or ""):gsub("|[TA].-|[ta]", "")
+  return 20 * icons + 5 * #text:gsub(" ", "")
+end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:GetAttribute(k) return self.attr[k] end
 function Frame:GetFrameRef(k) return self.refs[k] end
@@ -175,7 +180,7 @@ C_PetInfo.GetPetLoyalty = function() return care and care.loyalty end
 C_StableInfo = { GetStablePetInfo = function() return { loyaltyName = "Best Friend", loyaltyLevel = 6 } end }
 function UnitPower(_, kind) return kind == 27 and care.value or 0 end
 function UnitPowerMax(_, kind) return kind == 27 and care.max or 0 end
-C_Texture = { GetAtlasInfo = function() return { width = 44, height = 44, file = 1, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 } end }
+C_Texture = { GetAtlasInfo = function(name) return { width = 44, height = 44, file = name, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 } end }
 C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellDescription = function() return "desc" end }
 
 -- Blizzard's window: a list of services of which only seven are scrolled into view.
@@ -1160,7 +1165,6 @@ function bar:GetRegions() return barIcon, barText end
 barIcon.left, barIcon.top, barIcon.width, barIcon.height = 980, 30, 14, 14
 barText.left, barText.top, barText.width, barText.height = 1000, 30, 20 * icons(broker.text), 14
 barText.text, barText.justify = broker.text, "LEFT"
-function barText:GetUnboundedStringWidth() return 20 * icons(self.text) end
 function barText:GetNumLines() return self.lines or 1 end
 function barText:GetJustifyH() return self.justify end
 local mouse = { 1025, 20 }
@@ -1202,6 +1206,51 @@ combat = false; trackerEvent("PLAYER_REGEN_ENABLED")
 hover(987); check("ready again after it", cast.shown and broker.iconR, 1)
 cast.under = bar; bar.shown = false; cast.scripts.OnUpdate(cast); watch.scripts.OnUpdate(watch)
 check("gone with the bar", cast.shown or watch.shown, false)
+-- With the bar's Show Label on.
+bar.shown = true
+barText.text, barText.justify, barText.lines = "mini tracker: " .. broker.text, "LEFT", 1
+barText.width = barText:GetUnboundedStringWidth()
+broker.OnEnter(bar); check("a label moves the icons along", hover(1000 + 5 * 12 + 25):find("table master") ~= nil, true)
+broker.OnLeave(bar)
+-- The pet's status.
+local state = brokers["Beast Talents: pet status"]
+local foods = { "Meat", "Fish" }
+C_PetInfo.GetPetFoodTypes = function() return foods end
+C_StableInfo.GetStablePetFoodTypes = function() return { "Fungus" } end
+local function refreshStatus() trackerEvent("UNIT_HAPPINESS") end
+care = { mood = 3, damage = 125, rate = 1, loyalty = "Best Friend", value = 800, max = 1000 }
+local function widths() local a, b = state.text:match("WHITE8X8:%d+:(%d+):.-WHITE8X8:%d+:(%d+):"); return a and a .. "+" .. b end
+refreshStatus()
+check("bar at 80%", widths(), "47+12")
+check("a smile", state.icon, "UI-PetHappiness")
+check("loyalty going up, no number", state.text:find("Best Friend |A:minimal-scrollbar-arrow-top", 1, true) ~= nil and state.text:find("800"), nil)
+care.mood, care.value, care.rate = 1, 100, -1; refreshStatus()
+check("a frown and an arrow down", state.icon .. tostring(state.text:find("arrow-bottom", 1, true) ~= nil), "UI-PetMadtrue")
+local secret = setmetatable({}, { __div = function() error("calculated with a secret") end })
+issecretvalue = function(v) return rawequal(v, secret) end
+care.value = secret; refreshStatus(); check("hidden: the last one known", widths(), "6+53")
+care.mood = 3; refreshStatus(); check("but never outside the mood's third", widths(), "39+20")
+issecretvalue = nil; care.value, care.rate = 800, 0; refreshStatus()
+check("no arrow while nothing changes", state.text:find("|A:", 1, true), nil)
+barText.text, barText.width = state.text, 200
+local lines = {}
+GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+state.OnEnter(bar)
+barText.text = state.text -- as the bar does
+lines = {}; hover(985); check("smiley", table.concat(lines, "|"):find("Loyalty: Best Friend", 1, true) ~= nil, true)
+lines = {}; check("food", hover(1000 + 40 + 5 * 10 + 5) .. " " .. table.concat(lines, ", "), "Honey eats Meat, Fish")
+state.OnLeave(bar)
+function barText:GetFont() return "font", 26, "" end
+state.OnEnter(bar); check("grows with the text", widths(), "94+23"); state.OnLeave(bar)
+barText.GetFont, BeastTalentsDB.barText = nil, nil
+function UnitIsDead() return true end
+refreshStatus(); check("dead", state.text:match("^Pet is dead") and state.icon, nil)
+UnitIsDead = nil
+local out = pet; pet = nil
+slot1 = { petNumber = 7, name = "Honey", level = 20, familyName = "Bear", icon = 132183, slotID = 1 }; refreshStatus()
+check("dismissed: says so, and keeps the food", state.text:match("^No pet out |T") ~= nil, true)
+slot1 = nil; refreshStatus(); check("no pet at all", state.text, "No pet out")
+pet = out; GameTooltip.AddLine = nil
 zoneText = "nowhere"; trackerEvent("ZONE_CHANGED_NEW_AREA"); settle()
 check("only the filter and stables where nothing is taught", icons(broker.text), 2)
 check("the tracker stayed off", K.shown, false)

@@ -136,7 +136,8 @@ local function Debug()
   end
   local care = ns.PetCare()
   if care then
-    print(("  happiness: mood %s, exact %s/%s"):format(tostring(care.mood), tostring(care.value), tostring(care.max)))
+    print(("  happiness: mood %s, exact %s/%s"):format(tostring(care.mood), tostring(care.value), tostring(care.max))
+      .. (issecretvalue and issecretvalue(care.value) and " (hidden from addons)" or ""))
     print("  loyalty: " .. tostring(care.loyalty) .. ", level " .. tostring(care.level) .. ", rate " .. tostring(care.rate))
   else
     print("  happiness and loyalty: not available")

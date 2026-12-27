@@ -931,9 +931,9 @@ end
 
 -- Happiness and loyalty, under the training points.
 local MOODS = {
-  { global = "PET_HAPPINESS1", name = "Unhappy", color = { 0.8, 0.2, 0.15 } },
-  { global = "PET_HAPPINESS2", name = "Content", color = { 0.85, 0.65, 0.1 } },
-  { global = "PET_HAPPINESS3", name = "Happy", color = { 0.2, 0.65, 0.2 } },
+  { global = "PET_HAPPINESS1", name = "Unhappy", atlas = "UI-PetMad", color = { 0.8, 0.2, 0.15 } },
+  { global = "PET_HAPPINESS2", name = "Content", atlas = "UI-PetNeutral", color = { 0.85, 0.65, 0.1 } },
+  { global = "PET_HAPPINESS3", name = "Happy", atlas = "UI-PetHappiness", color = { 0.2, 0.65, 0.2 } },
 }
 local function MoodName(mood) return _G[MOODS[mood].global] or MOODS[mood].name end
 
@@ -965,18 +965,24 @@ local function PaintCare(c)
   end
 end
 
-local function CareTooltip(self)
-  local care = self:GetParent().care
-  if not care then return end
-  GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+-- What the tooltips say about it, here and on a data bar. marks: the bar has them.
+local function AddCareLines(care, marks)
   GameTooltip:AddLine(MoodName(care.mood), 1, 0.82, 0)
   if care.damage then GameTooltip:AddLine("Does " .. care.damage .. "% of normal damage", 1, 1, 1) end
-  GameTooltip:AddLine("The marks on the bar are where your pet turns Content and Happy.", 0.7, 0.7, 0.7, true)
+  if marks then GameTooltip:AddLine("The marks on the bar are where your pet turns Content and Happy.", 0.7, 0.7, 0.7, true) end
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Loyalty: " .. (care.loyalty or "unknown"), 1, 0.82, 0)
   if care.rate > 0 then GameTooltip:AddLine(GAINING_LOYALTY or "Gaining loyalty", 0.3, 1, 0.3)
   elseif care.rate < 0 then GameTooltip:AddLine(LOSING_LOYALTY or "Losing loyalty", 1, 0.35, 0.3)
   else GameTooltip:AddLine("Not changing", 1, 1, 1) end
+end
+ns.MOODS, ns.AddCareLines = MOODS, AddCareLines
+
+local function CareTooltip(self)
+  local care = self:GetParent().care
+  if not care then return end
+  GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+  AddCareLines(care, true)
   GameTooltip:Show()
 end
 

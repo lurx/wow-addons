@@ -615,29 +615,113 @@ function ns.UpdateTracker()
 end
 
 ---------------------------------------------------------------------------
--- The mini tracker: a segment for data bars
+-- Segments for data bars
 ---------------------------------------------------------------------------
 
--- A LibDataBroker source, which EllesmereUI's data bars take in through their Broker
--- Plugin segment, as other bars do. The bar draws it, so it follows all of the bar's own
--- rules. The icon is Beast Training; the text is an inline icon each for the pet filter,
--- the stable masters and every ability of the zone. Works with the tracker itself off.
+-- LibDataBroker sources, which EllesmereUI's data bars take in through their Broker
+-- Plugin segment, as other bars do. The bar draws an icon and a text, so they follow all
+-- of the bar's own rules. Everything next to the icon is part of the text: inline
+-- pictures and words. Both work with the tracker itself off.
+--
+-- A segment: { broker = the source, parts = the pieces of its text, cells = what each
+-- piece stands for, iconCell = what the icon stands for, show(cell, frame) = tooltip }.
 local STABLE = "|TInterface\\Minimap\\Tracking\\StableMaster:0|t"
-local broker, watcher, spot
-local cells = {} -- what each inline icon stands for: "filter", "stable" or an entry of ns.ZoneAbilities()
 local INLINE = "|T%s:0:0:0:0:64:64:5:59:5:59|t"
+local mini, status, watcher, spot
 
+local function SetParts(segment, cells, parts)
+  segment.cells, segment.parts, segment.text = cells, parts, table.concat(parts, " ")
+  segment.broker.text = segment.text
+end
+
+-- The mini tracker: pet filter, stable masters and every ability of the zone. Its icon
+-- is Beast Training.
 function UpdateMini()
-  if not broker then return end
-  local icons = { INLINE:format(FILTER_ICON), STABLE }
-  cells = { "filter", "stable" }
+  if not mini then return end
+  local parts, cells = { INLINE:format(FILTER_ICON), STABLE }, { "filter", "stable" }
   for i, entry in ipairs((ns.ZoneAbilities())) do
-    icons[i + 2] = INLINE:format(ns.SKILLS[entry.key].icon)
+    parts[i + 2] = INLINE:format(ns.SKILLS[entry.key].icon)
     cells[i + 2] = entry
   end
-  broker.text = table.concat(icons, " ")
-  local shade = inCombat and 0.4 or 1 -- Beast Training can't be cast now
+  SetParts(mini, cells, parts)
+  local shade, broker = inCombat and 0.4 or 1, mini.broker -- Beast Training can't be cast now
   broker.iconR, broker.iconG, broker.iconB = shade, shade, shade
+end
+
+-- The pet's status: a smiley as the icon, then the happiness bar, loyalty and food.
+local FOOD = INLINE:format("Interface\\Icons\\INV_Misc_Food_14")
+local BLOCK = "|TInterface\\Buttons\\WHITE8X8:%d:%d:0:0:8:8:0:8:0:8:%d:%d:%d|t"
+local ARROW = "|A:minimal-scrollbar-arrow-%s:%d:%d:0:0:%d:%d:%d|a"
+local smileys = {} -- by mood: the file and the part of it, as the bar wants them
+
+local function Smiley(mood)
+  if not smileys[mood] then
+    local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(ns.MOODS[mood].atlas)
+    local file = info and (info.file or info.filename)
+    if not file then return end
+    smileys[mood] = { file, { info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord } }
+  end
+  return unpack(smileys[mood])
+end
+
+-- How full the bar is. The game can hide the exact number from calculations, and drawing
+-- a bar inside a text is one. Then it's the last one known, within the mood's own third.
+local function Fullness(care)
+  local pet = ns.PetKey()
+  if status.pet ~= pet then status.pet, status.full = pet, nil end
+  local function Hidden(v) return issecretvalue and issecretvalue(v) end
+  if care.value and not Hidden(care.value) and not Hidden(care.max) then
+    status.full = math.max(0, math.min(care.value / care.max, 1))
+    return status.full
+  end
+  return math.max((care.mood - 1) / 3, math.min(status.full or (care.mood - 0.5) / 3, care.mood / 3))
+end
+
+local function UpdateStatus()
+  if not status then return end
+  local care, dead = ns.PetCare(), ns.PetIsDead()
+  local size = ns.db.barText or 13 -- of the bar's text, once the mouse was on it
+  local parts, cells = {}, {}
+  local file, coords
+  if care and not dead then
+    file, coords = Smiley(care.mood)
+    local r, g, b = unpack(ns.MOODS[care.mood].color)
+    local height, width = math.floor(size * 0.7 + 0.5), math.floor(size * 4.5 + 0.5)
+    local full = math.floor(width * Fullness(care) + 0.5)
+    parts[1] = (full > 0 and BLOCK:format(height, full, r * 255, g * 255, b * 255) or "")
+      .. (full < width and BLOCK:format(height, width - full, 45, 45, 45) or "")
+    cells[1] = "care"
+    if care.loyalty then
+      local arrow = ""
+      if care.rate ~= 0 then
+        local up = care.rate > 0
+        arrow = " " .. ARROW:format(up and "top" or "bottom", math.floor(size * 0.55 + 0.5), math.floor(size * 0.8 + 0.5),
+          up and 50 or 255, up and 255 or 65, 50)
+      end
+      parts[2], cells[2] = care.loyalty .. arrow, "care"
+    end
+  else
+    parts[1], cells[1] = dead and "Pet is dead" or ns.HasPet() and "No pet status" or "No pet out", "none"
+  end
+  if ns.PetDiet() then parts[#parts + 1], cells[#cells + 1] = FOOD, "food" end
+  status.care = care
+  SetParts(status, cells, parts)
+  status.broker.icon, status.broker.iconCoords = file, coords
+end
+
+local function StatusTooltip(self, cell)
+  Own(self)
+  if cell == "food" then
+    local pet = ns.CurrentPet()
+    GameTooltip:SetText((pet and pet.name or "Your pet") .. " eats", 1, 0.82, 0)
+    for _, food in ipairs(ns.PetDiet() or {}) do GameTooltip:AddLine(food, 1, 1, 1) end
+  elseif cell == "care" and status.care then
+    ns.AddCareLines(status.care)
+  else
+    GameTooltip:SetText(ns.PetIsDead() and "Your pet is dead" or "No pet out", 1, 0.82, 0)
+    GameTooltip:AddLine("Happiness and loyalty show while your pet is with you.", 0.7, 0.7, 0.7, true)
+  end
+  GameTooltip:Show()
 end
 
 -- Where a region of the bar is on the screen: left, top, width, height, in the units of
@@ -647,57 +731,89 @@ local function ScreenRect(region)
   if left and top then return left * scale, top * scale, region:GetWidth() * scale, region:GetHeight() * scale end
 end
 
--- The icon under the mouse and its place on the screen. The bar only hands over its own
--- button, so the icons are found by where their text is. All are equally wide.
-local function CellUnderMouse(button)
-  local mx, my = GetCursorPosition()
+-- The icon and the text of a segment. The bar only hands over the button they're on.
+local function Regions(segment, button)
   local icon, text
   for _, region in ipairs({ button:GetRegions() }) do
     if region:IsShown() then
       local kind = region:GetObjectType()
-      if kind == "FontString" and (region:GetText() or ""):find(STABLE, 1, true) then text = region
+      if kind == "FontString" and (region:GetText() or ""):find(segment.text, 1, true) then text = region
       elseif kind == "Texture" and region:GetDrawLayer() ~= "HIGHLIGHT" then icon = icon or region end
     end
   end
+  return icon, text
+end
+
+-- On a vertical bar the text wraps, and each line is centered.
+local function WrappedCell(segment, text, lines, mx, my)
+  local left, top, width, height = ScreenRect(text)
+  local cells = segment.cells
+  height = height / lines
+  local line = math.floor((top - my) / height)
+  if line < 0 or line >= lines then return end
+  if segment ~= mini then -- the bar on top, the food at the bottom
+    local cell = line == 0 and cells[1] or line == lines - 1 and cells[#cells] or cells[2] or cells[1]
+    return cell, left, top - line * height, width, height
+  end
+  local pitch = text:GetUnboundedStringWidth() * text:GetEffectiveScale() / #cells -- all icons are equally wide
+  if pitch <= 0 then return end
+  local perLine = math.max(1, math.floor(width / pitch + 0.25))
+  if math.ceil(#cells / perLine) ~= lines then perLine = math.ceil(#cells / lines) end
+  local first = line * perLine
+  local count = math.min(perLine, #cells - first)
+  left = left + (width - count * pitch) / 2
+  local n = math.floor((mx - left) / pitch)
+  if n < 0 or n >= count then return end
+  return cells[first + n + 1], left + n * pitch, top - line * height, pitch, height
+end
+
+-- What's under the mouse and its place on the screen.
+local function CellUnderMouse(segment, button)
+  local mx, my = GetCursorPosition()
+  local icon, text = Regions(segment, button)
   if icon then
     local left, top, width, height = ScreenRect(icon)
     if left and mx >= left - 3 and mx <= left + width + 3 and my <= top + 3 and my >= top - height - 3 then
-      return "train", left, top, width, height
+      return segment.iconCell, left, top, width, height
     end
   end
-  if not text then return end
-  local left, top, width, height = ScreenRect(text)
+  local left, top, width, height
+  if text then left, top, width, height = ScreenRect(text) end
   if not left then return end
-  local pitch = text:GetUnboundedStringWidth() * text:GetEffectiveScale() / #cells
-  if pitch <= 0 then return end
-  -- On a vertical bar the icons wrap, and each line is centered.
-  local lines = math.max(text:GetNumLines() or 1, 1)
-  local perLine = #cells
-  if lines > 1 then
-    perLine = math.max(1, math.floor(width / pitch + 0.25))
-    if math.ceil(#cells / perLine) ~= lines then perLine = math.ceil(#cells / lines) end
+  local lines = text:GetNumLines() or 1
+  if lines > 1 then return WrappedCell(segment, text, lines, mx, my) end
+  if mx < left or mx > left + width then return end
+  -- Measure the text piece by piece, in the same font. The bar may have put a label first.
+  local ruler = watcher.ruler
+  local font, size, flags = text:GetFont()
+  if not font then return end
+  ruler:SetFont(font, size, flags)
+  local shown = text:GetText()
+  ruler:SetText(shown)
+  local total = ruler:GetUnboundedStringWidth()
+  if total <= 0 then return end
+  local scale = text:GetUnboundedStringWidth() * text:GetEffectiveScale() / total
+  local before = shown:sub(1, shown:find(segment.text, 1, true) - 1)
+  local from = 0
+  for i, cell in ipairs(segment.cells) do
+    ruler:SetText(before .. table.concat(segment.parts, " ", 1, i))
+    local to = ruler:GetUnboundedStringWidth() * scale
+    if mx < left + to then return cell, left + from, top, to - from, height end
+    from = to
   end
-  local line = lines > 1 and math.floor((top - my) / (height / lines)) or 0
-  if line < 0 or line >= lines then return end
-  local first = line * perLine
-  local count = math.min(perLine, #cells - first)
-  if text:GetJustifyH() == "CENTER" then left = left + (width - count * pitch) / 2 end
-  local n = math.floor((mx - left) / pitch)
-  if n < 0 or n >= count or (lines == 1 and mx > left + math.max(width, pitch)) then return end
-  return cells[first + n + 1], left + n * pitch, top - line * height / lines, pitch, height / lines
 end
 
-local function HideMiniTooltip()
+local function HideSpotTooltip()
   if spot and GameTooltip:IsOwned(spot) then GameTooltip:Hide() end
 end
 
 local function WatchMouse(self)
-  local button = self.button
+  local button, segment = self.button, self.segment
   if not button:IsVisible() then self:Hide() return end
-  local cell, left, top, width, height = CellUnderMouse(button)
+  local cell, left, top, width, height = CellUnderMouse(segment, button)
   if cell ~= self.cell then
     self.cell = cell
-    HideMiniTooltip()
+    HideSpotTooltip()
     if not cell then return end
     local scale = UIParent:GetEffectiveScale()
     spot.onBar, spot.entry = button, type(cell) == "table" and cell or nil
@@ -706,36 +822,62 @@ local function WatchMouse(self)
     spot:SetSize(width / scale, height / scale)
     spot:ClearAllPoints()
     spot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / scale, top / scale)
-    if cell == "train" then TrainTooltip(spot) elseif cell == "stable" then StableTooltip(spot)
-    elseif cell == "filter" then FilterTooltip(spot) else RowTooltip(spot) end
+    segment.show(spot, cell)
   end
   if cell == "train" and not (caster and caster:IsShown()) then ArmCaster(spot) end
 end
 
-local function StartMini()
+local function StartSegments()
   local lib = LibStub and LibStub("LibDataBroker-1.1", true)
   if not lib then return end
   spot = CreateFrame("Frame", nil, UIParent)
   watcher = CreateFrame("Frame")
   watcher:Hide()
   watcher:SetScript("OnUpdate", WatchMouse)
-  watcher:SetScript("OnHide", function(self) self.cell = nil; HideMiniTooltip() end)
-  broker = lib:NewDataObject("Beast Talents", {
-    type = "data source",
-    text = STABLE,
+  watcher:SetScript("OnHide", function(self) self.cell = nil; HideSpotTooltip() end)
+  watcher.ruler = watcher:CreateFontString()
+
+  local function Segment(name, segment, source)
+    segment.parts, segment.cells, segment.text = {}, {}, ""
+    source.type, source.text = "data source", ""
+    source.OnEnter = function(button)
+      watcher.button, watcher.segment = button, segment
+      watcher:Show()
+      -- The happiness bar's size is in pixels, so it needs to know how big the text is.
+      local _, text = Regions(segment, button)
+      local size = text and select(2, text:GetFont())
+      if segment == status and size and math.abs(size - (ns.db.barText or 13)) > 0.5 then
+        ns.db.barText = size
+        UpdateStatus()
+      end
+    end
+    source.OnLeave = function() watcher:Hide() end
+    segment.broker = lib:NewDataObject(name, source)
+    return segment
+  end
+
+  mini = Segment("Beast Talents", {
+    iconCell = "train",
+    show = function(self, cell)
+      if cell == "train" then TrainTooltip(self) elseif cell == "stable" then StableTooltip(self)
+      elseif cell == "filter" then FilterTooltip(self) else RowTooltip(self) end
+    end,
+  }, {
+    label = "mini tracker", -- the name stays: bars remember a source by it
     icon = ns.SpellIcon(ns.BEAST_TRAINING, "Interface\\Icons\\Ability_Hunter_BeastCall"),
     iconCoords = { 0.07, 0.93, 0.07, 0.93 },
-    OnEnter = function(button) watcher.button = button; watcher:Show() end,
-    OnLeave = function() watcher:Hide() end,
     OnClick = function(button)
-      local cell = CellUnderMouse(button)
+      local cell = CellUnderMouse(mini, button)
       if cell == "filter" then FilterMenu(button)
       elseif cell == "train" and InCombatLockdown() then
         UIErrorsFrame:AddMessage("Beast Talents: Available after combat", 1, 0.82, 0)
       end
     end,
   })
+  status = Segment("Beast Talents: pet status", { iconCell = "care", show = StatusTooltip }, {})
   UpdateMini()
+  UpdateStatus()
+  C_Timer.NewTicker(2, UpdateStatus) -- not everything about the pet has an event
 end
 
 -- Turns the tracker on or off, from the options, the tree window or its own X.
@@ -752,21 +894,22 @@ end
 -- One update per burst of events. New levels and spells take a moment to show up.
 local pending = false
 local function UpdateSoon()
-  if pending or not (ns.db.tracker or broker) then return end
+  if pending or not (ns.db.tracker or mini) then return end
   pending = true
-  C_Timer.After(0.5, function() pending = false; ns.UpdateTracker(); UpdateMini() end)
+  C_Timer.After(0.5, function() pending = false; ns.UpdateTracker(); UpdateMini(); UpdateStatus() end)
 end
 
 -- Called at login, for hunters.
 function ns.StartTracker()
-  StartMini()
+  StartSegments()
   local frame = CreateFrame("Frame")
   for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "CHAT_MSG_SYSTEM",
-    "UNIT_PET", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+    "UNIT_PET", "UNIT_HAPPINESS", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     frame:RegisterEvent(event)
   end
   frame:SetScript("OnEvent", function(_, event, unit)
     if event == "UNIT_PET" and unit ~= "player" then return end
+    if event == "UNIT_HAPPINESS" then UpdateStatus() return end
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
       inCombat = event == "PLAYER_REGEN_DISABLED"
       if inCombat then

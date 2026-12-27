@@ -146,6 +146,16 @@ function ns.CurrentPet()
   return pet
 end
 
+-- What the current pet eats, in the player's language, also while it's dismissed. nil if unknown.
+function ns.PetDiet()
+  local foods
+  if ns.HasPet() then foods = Read(C_PetInfo and C_PetInfo.GetPetFoodTypes)
+  elseif ns.CurrentPet() then foods = Read(C_StableInfo and C_StableInfo.GetStablePetFoodTypes, 1) end
+  return type(foods) == "table" and foods[1] and foods or nil
+end
+
+function ns.PetIsDead() return ns.HasPet() and Read(UnitIsDead, "pet") == true end
+
 function ns.OnFlightPath() return Read(UnitOnTaxi, "player") == true end
 
 -- The stable masters this player can use in the current zone: a list of { zone, name,
