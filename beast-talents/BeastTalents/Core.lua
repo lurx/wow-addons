@@ -200,7 +200,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     end
     if ns.db.expand == nil then ns.db.expand = "next" end
     ns.StartOptions()
-    if select(2, UnitClass("player")) == "HUNTER" then ns.StartTracker() end
+    if ns.IsHunter() then ns.StartTracker() end
     -- The Talents window loads the first time it's opened.
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
       EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", ns.StartTab)

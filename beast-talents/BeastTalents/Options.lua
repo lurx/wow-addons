@@ -61,6 +61,14 @@ local OPTIONS = {
 ns.OPTIONS = OPTIONS
 
 local category
+local pages = {}                   -- the game's pages, each with its refresh function
+local euiPage                      -- the zone tracker's page in EllesmereUI's settings
+
+-- A setting was changed outside the options: show it on a page that's open.
+function ns.RefreshOptions()
+  for page, refresh in pairs(pages) do if page:IsVisible() then refresh() end end
+  if euiPage and euiPage:IsVisible() then EllesmereUI:RefreshPage() end
+end
 
 local function Choices(o) return type(o.choices) == "function" and o.choices() or o.choices end
 
@@ -227,6 +235,7 @@ local function BuildGamePage(name, sections, footer)
   page:RegisterEvent("PLAYER_REGEN_ENABLED")
   page:SetScript("OnEvent", function(_, event) Refresh(event == "PLAYER_REGEN_DISABLED") end)
   page:SetScript("OnShow", RefreshNow)
+  pages[page] = RefreshNow
   return page
 end
 
@@ -303,6 +312,7 @@ local function BuildEUIPage()
       buildPage = function(page, parent, yOffset)
         local widgets = EllesmereUI.Widgets
         if page == "Zone Tracker" then
+          euiPage = parent
           return math.abs(BuildEUIOptions(widgets, parent, yOffset, ns.TRACKER_OPTIONS))
         end
         local y = yOffset

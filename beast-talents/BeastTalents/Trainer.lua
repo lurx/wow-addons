@@ -93,6 +93,8 @@ function ns.IsPetTrainerOpen()
   return f ~= nil and f:IsShown() and Read(C_Trainer and C_Trainer.GetTrainerType) == PET_TRAINER
 end
 
+function ns.IsHunter() return select(2, UnitClass("player")) == "HUNTER" end
+
 function ns.HasPet() return Read(UnitExists, "pet") and true or false end
 
 -- Tells pets apart. nil without a pet.

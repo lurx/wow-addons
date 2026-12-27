@@ -106,10 +106,31 @@ local function Border(frame, size)
   end
 end
 
-local function SkinButton(button)
+-- EllesmereUI's skin leaves the text of buttons and dropdowns in Blizzard's font. These
+-- are its own font in the shades of the buttons in its settings. A button switches
+-- between them by itself: normal, hovered, disabled, and in the accent color.
+local BUTTON_TEXT = { normal = 0.75, hover = 1, off = 0.35, main = true }
+local buttonFonts
+local function PaintButtonFonts()
+  buttonFonts = buttonFonts or {}
+  local path, flags = eui.GetFont()
+  for kind, shade in pairs(BUTTON_TEXT) do
+    local font = buttonFonts[kind] or CreateFont("BeastTalentsButton_" .. kind)
+    buttonFonts[kind] = font
+    font:SetFont(path, 12, flags or "")
+    font:SetShadowColor(0, 0, 0, 0.8)
+    font:SetShadowOffset(1, -1)
+    if shade == true then font:SetTextColor(eui.GetAccentColor()) else font:SetTextColor(shade, shade, shade) end
+  end
+end
+
+local function SkinButton(button, main)
   if not eui then return end
+  if not buttonFonts then PaintButtonFonts() end
   eui.Button(button)
-  eui.StateButtonLabel(button)
+  button:SetNormalFontObject(main and buttonFonts.main or buttonFonts.normal)
+  button:SetHighlightFontObject(buttonFonts.hover)
+  button:SetDisabledFontObject(buttonFonts.off)
 end
 
 ---------------------------------------------------------------------------
@@ -781,7 +802,7 @@ local function BuildDetails()
   d.train:SetAttribute("type", "macro")
   d.train:SetScript("PreClick", PrepareTrain)
   d.train:SetScript("PostClick", AfterTrain)
-  SkinButton(d.train)
+  SkinButton(d.train, true)
 
   -- Browsing: opens Beast Training itself, which then turns into the tree.
   d.open = SecureClicker(Name("BeastTalentsOpen"), P, "UIPanelButtonTemplate")
@@ -791,7 +812,7 @@ local function BuildDetails()
   d.open:SetAttribute("type", "spell")
   d.open:SetAttribute("spell", ns.SpellName(ns.BEAST_TRAINING, "Beast Training"))
   d.open:SetScript("PostClick", function() keepPlan = true end)
-  SkinButton(d.open)
+  SkinButton(d.open, true)
 
   local list = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
   list:SetSize(150, 22)
@@ -808,6 +829,15 @@ local function BuildDetails()
   options:SetText("Options")
   options:SetScript("OnClick", function() ns.OpenOptions() end)
   SkinButton(options)
+
+  if ns.IsHunter() then
+    local track = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
+    track:SetSize(136, 22)
+    track:SetPoint("RIGHT", options, "LEFT", -6, 0)
+    track:SetScript("OnClick", function() ns.SetTracker(not ns.db.tracker) end)
+    SkinButton(track)
+    P.track = track
+  end
 end
 
 local function BuildDropdown()
@@ -821,7 +851,13 @@ local function BuildDropdown()
       root:CreateRadio(f.name, function() return family == f end, function() ns.ShowFamily(f) end)
     end
   end)
-  if eui then eui.Dropdown(dd) end
+  if eui then
+    eui.Dropdown(dd)
+    if dd.Text then
+      eui.Font(dd.Text)
+      W.fonts[#W.fonts + 1] = dd.Text
+    end
+  end
   P.dropdown = dd
 end
 
@@ -1326,6 +1362,7 @@ function ns.Refresh()
     P.sub:SetText(ns.HasPet() and "Browsing. Your pet is from another family."
       or ("Browsing. Call a " .. family.name:lower() .. " to see its ranks."))
   end
+  if P.track then P.track:SetText(ns.db.tracker and "Hide zone tracker" or "Show zone tracker") end
   P.list:SetShown(mode == "trainer")
   P.list:SetText(beside and "Hide Blizzard's list" or "Show Blizzard's list")
 end
@@ -1452,6 +1489,7 @@ function ns.ApplyLook()
   local old, wasMode, wasFamily, wasPick, wasBeside = P, mode, family, pick, beside
   UseLook(mode)
   if P == old then
+    if eui then PaintButtonFonts() end
     for _, fs in ipairs(W.fonts) do if eui then eui.Font(fs) end end
     ns.Refresh()
     return

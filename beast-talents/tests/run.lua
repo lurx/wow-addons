@@ -207,6 +207,13 @@ Settings = {
   RegisterAddOnCategory = function(c) Settings.added = c end,
   OpenToCategory = function(id) Settings.opened = id end,
 }
+function CreateFont(name)
+  local f = new("Font", name)
+  f.SetTextColor = function(self, ...) self.textColor = { ... } end
+  return f
+end
+function Frame:SetNormalFontObject(f) self.normalFont = f end
+function Frame:SetDisabledFontObject(f) self.disabledFont = f end
 local class, loadTalents = "HUNTER", nil
 function UnitClass() return "x", class end
 function PlaySound() end
@@ -216,7 +223,7 @@ local withEUI = arg and arg[2] == "eui"
 local skinCallback, looksChanged, plugin
 local skinned = {}
 if withEUI then
-  local S = setmetatable({ GetAccentColor = function() return 0, 0.8, 0.6 end, OnLooksChanged = function(fn) looksChanged = fn end },
+  local S = setmetatable({ GetAccentColor = function() return 0, 0.8, 0.6 end, OnLooksChanged = function(fn) looksChanged = fn end, GetFont = function() return "euifont", "" end },
     { __index = function(_, k) return function(f) assert(f, k); skinned[k] = (skinned[k] or 0) + 1 end end })
   EllesmereUI = {
     RegisterSkin = function(_, fn) skinCallback = function() fn(S) end end,
@@ -265,6 +272,7 @@ if withEUI then
   check("EllesmereUI window", BeastTalentsFrameEUI:IsShown(), true)
   check("talent window not built", BeastTalentsFrame, nil)
   check("window skinned", skinned.Shell, 1)
+  check("buttons in its font", BeastTalentsTrainEUI.normalFont.font .. BeastTalentsTrainEUI.disabledFont.font .. BeastTalentsFrameEUI.track.normalFont.font, "euifonteuifonteuifont")
   check("level in the corner", BeastTalentsTile2EUI.need.text, 1)
   BeastTalentsTile2EUI:Click()
   ns.OPTIONS[3].set(false)
@@ -844,6 +852,22 @@ check("but says there is more", K.shown and K.more.text:find("above your level")
 hunterLevel = 60; ns.UpdateTracker()
 check("all in reach at 60", K.more.text, "")
 local count60 = #ns.ZoneAbilities()
+trackerOption("Lock position").set(true)
+K.header.close:Click()
+check("the X hides it, locked or not", K.shown or BeastTalentsDB.tracker, false)
+check("without folding it", BeastTalentsDB.trackerFolded, nil)
+trackerOption("Lock position").set(false)
+SlashCmdList.BEASTTALENTS("")
+local track = BeastTalentsFrame.track
+check("the window offers it back", track.text, "Show zone tracker")
+track:Click()
+check("and brings it back", K.shown and track.text, "Hide zone tracker")
+local zone = zoneText
+zoneText, message = "nowhere", nil
+track:Click(); track:Click()
+check("says when there's nothing to show", message, "Zone tracker is on. Nothing to show here right now.")
+zoneText = zone; ns.UpdateTracker()
+SlashCmdList.BEASTTALENTS("")
 K.header:Click()
 check("folds", K.body.shown == false and K.header.text.text, "Pet Abilities (" .. count60 .. ")")
 K.header:Click()

@@ -159,7 +159,25 @@ local function CreateTracker()
   header.text = header:CreateFontString(nil, "ARTWORK", "ObjectiveTrackerHeaderFont")
   header.text:SetPoint("LEFT", 7, 0)
   header.fold = header:CreateTexture(nil, "ARTWORK")
-  header.fold:SetPoint("RIGHT", 1, 0)
+  header.fold:SetPoint("RIGHT", -19, 0)
+  local close = CreateFrame("Button", nil, header)
+  header.close = close
+  close:SetSize(18, 18)
+  close:SetPoint("RIGHT", 3, 0)
+  close.x = close:CreateTexture(nil, "ARTWORK")
+  close.x:SetPoint("CENTER")
+  close.x:SetSize(12, 12)
+  close.x:SetAtlas("uitools-icon-close")
+  close.x:SetAlpha(0.7)
+  close:SetScript("OnClick", function() GameTooltip_Hide(); ns.SetTracker(false) end)
+  close:SetScript("OnEnter", function(self)
+    self.x:SetAlpha(1)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("Hide the zone tracker", 1, 0.82, 0)
+    GameTooltip:AddLine("Show it again from the Beast Talents window (/beast) or the options.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  close:SetScript("OnLeave", function(self) self.x:SetAlpha(0.7); GameTooltip_Hide() end)
   header:RegisterForDrag("LeftButton")
   header:SetScript("OnDragStart", function()
     if ns.db.trackerLocked then return end
@@ -343,6 +361,17 @@ function ns.UpdateTracker()
   tracker:Show()
 end
 
+-- Turns the tracker on or off, from the options, the tree window or its own X.
+function ns.SetTracker(on)
+  ns.db.tracker = on
+  ns.UpdateTracker()
+  if on and not (tracker and tracker:IsShown()) then
+    UIErrorsFrame:AddMessage("Zone tracker is on. Nothing to show here right now.", 1, 0.82, 0)
+  end
+  ns.Refresh()
+  ns.RefreshOptions()
+end
+
 -- One update per burst of events. New levels and spells take a moment to show up.
 local pending = false
 local function UpdateSoon()
@@ -397,7 +426,7 @@ ns.TRACKER_OPTIONS = {
     { text = "Track pet abilities in this zone",
       note = function() return "What you can still learn by taming here. Hidden when there's nothing." end,
       get = function() return ns.db.tracker end,
-      set = function(on) ns.db.tracker = on; ns.UpdateTracker() end },
+      set = function(on) ns.SetTracker(on) end },
     { text = "Lock position",
       note = function() return "Off: drag its header to move it." end,
       get = function() return ns.db.trackerLocked == true end,
