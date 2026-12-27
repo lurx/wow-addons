@@ -1232,6 +1232,24 @@ care.value = secret; refreshStatus(); check("hidden: the last one known", widths
 care.mood = 3; refreshStatus(); check("but never outside the mood's third", widths(), "39+20")
 issecretvalue = nil; care.value, care.rate = 800, 0; refreshStatus()
 check("no arrow while nothing changes", state.text:find("|A:", 1, true), nil)
+-- Experience.
+local petXP = { 1000, 4000 }
+function GetPetExperience() return unpack(petXP) end
+local function xpBar() return state.text:match("Best Friend (.-) |TInterface.Icons") end
+local levelWas = hunterLevel
+hunterLevel = pet.level + 1; refreshStatus()
+check("a quarter, in purple", (xpBar():gsub("|TInterface.Buttons.WHITE8X8:%d+:(%d+):0:0:8:8:0:8:0:8:([%d:]+)|t", "%1=%2 ")), "15=147:0:140 44=45:45:45 ")
+local xpTip = {}
+GameTooltip.AddLine = function(_, text) xpTip[#xpTip + 1] = text end
+barText.text, barText.width = state.text, 200
+state.OnEnter(bar); barText.text = state.text
+xpTip = {}; check("exact numbers on hover", hover(1000 + 40 + 50 + 5) .. "|" .. table.concat(xpTip, "|"), "Pet level " .. pet.level .. "|1000 / 4000 XP (25%)|3000 to level " .. pet.level + 1)
+state.OnLeave(bar)
+hunterLevel = pet.level; refreshStatus(); barText.text = state.text
+check("full at the hunter's level", select(2, xpBar():gsub("|T", "")), 1)
+state.OnEnter(bar); xpTip = {}; hover(1000 + 40 + 50 + 5); check("and says so", xpTip[1], "Max for your level"); state.OnLeave(bar)
+GetPetExperience = nil; hunterLevel = levelWas; refreshStatus(); check("unknown: no bar", xpBar(), nil)
+BeastTalentsDB.barText = nil; refreshStatus()
 barText.text, barText.width = state.text, 200
 local lines = {}
 GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end

@@ -88,8 +88,9 @@ The zone's abilities as a row of icons on a data bar, next to the Beast Training
 
 ### Pet status
 
-Pick **Beast Talents: pet status** under **Plugin**. It shows a smiley and a bar for your pet's happiness, its loyalty with an arrow while that goes up or down, and a food icon. Hover the food for what your pet eats, and the rest for the details.
+Pick **Beast Talents: pet status** under **Plugin**. It shows a smiley and a bar for your pet's happiness, its loyalty with an arrow while that goes up or down, a purple bar for its experience, and a food icon. Hover the food for what your pet eats, the purple bar for the exact experience, and the rest for the details.
 
+- A pet at your own level can't gain experience until you level up. The purple bar is then full and darker.
 - The game can keep the exact happiness from addons. The bar then stays at the last amount known, within the third for your pet's mood.
 - Move the mouse over it once after changing the bar's Text Scale, so the happiness bar gets the same size.
 - Without a pet out it says so. The food icon stays for your current pet.

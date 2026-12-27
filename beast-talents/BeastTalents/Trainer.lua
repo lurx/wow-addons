@@ -154,6 +154,18 @@ function ns.PetDiet()
   return type(foods) == "table" and foods[1] and foods or nil
 end
 
+-- The pet's experience: { level, now, need, capped }, or nil if unknown. A pet can't
+-- outlevel its hunter: at the same level it gains nothing until the hunter levels up.
+function ns.PetXP()
+  if not ns.HasPet() then return nil end
+  local level, mine = Read(UnitLevel, "pet"), Read(UnitLevel, "player")
+  local now, need = Read(GetPetExperience)
+  if not (level and now and need) then return nil end
+  local capped = mine ~= nil and level >= mine
+  if need <= 0 and not capped then return nil end
+  return { level = level, now = now, need = need, capped = capped }
+end
+
 function ns.PetIsDead() return ns.HasPet() and Read(UnitIsDead, "pet") == true end
 
 function ns.OnFlightPath() return Read(UnitOnTaxi, "player") == true end

@@ -648,7 +648,7 @@ function UpdateMini()
   broker.iconR, broker.iconG, broker.iconB = shade, shade, shade
 end
 
--- The pet's status: a smiley as the icon, then the happiness bar, loyalty and food.
+-- The pet's status: a smiley as the icon, then the happiness bar, loyalty, experience and food.
 local FOOD = INLINE:format("Interface\\Icons\\INV_Misc_Food_14")
 local BLOCK = "|TInterface\\Buttons\\WHITE8X8:%d:%d:0:0:8:8:0:8:0:8:%d:%d:%d|t"
 local ARROW = "|A:minimal-scrollbar-arrow-%s:%d:%d:0:0:%d:%d:%d|a"
@@ -677,6 +677,17 @@ local function Fullness(care)
   return math.max((care.mood - 1) / 3, math.min(status.full or (care.mood - 0.5) / 3, care.mood / 3))
 end
 
+-- A bar inside the text, for a text of that size. full: 0 to 1, color: 0 to 1 each.
+local function InlineBar(size, full, color)
+  local height, width = math.floor(size * 0.7 + 0.5), math.floor(size * 4.5 + 0.5)
+  full = math.floor(width * full + 0.5)
+  return (full > 0 and BLOCK:format(height, full, color[1] * 255, color[2] * 255, color[3] * 255) or "")
+    .. (full < width and BLOCK:format(height, width - full, 45, 45, 45) or "")
+end
+
+-- Purple like the game's own experience bar; full and darker while the pet can't gain any.
+local XP_COLOR, XP_CAPPED = { 0.58, 0, 0.55 }, { 0.33, 0.12, 0.32 }
+
 local function UpdateStatus()
   if not status then return end
   local care, dead = ns.PetCare(), ns.PetIsDead()
@@ -685,12 +696,7 @@ local function UpdateStatus()
   local file, coords
   if care and not dead then
     file, coords = Smiley(care.mood)
-    local r, g, b = unpack(ns.MOODS[care.mood].color)
-    local height, width = math.floor(size * 0.7 + 0.5), math.floor(size * 4.5 + 0.5)
-    local full = math.floor(width * Fullness(care) + 0.5)
-    parts[1] = (full > 0 and BLOCK:format(height, full, r * 255, g * 255, b * 255) or "")
-      .. (full < width and BLOCK:format(height, width - full, 45, 45, 45) or "")
-    cells[1] = "care"
+    parts[1], cells[1] = InlineBar(size, Fullness(care), ns.MOODS[care.mood].color), "care"
     if care.loyalty then
       local arrow = ""
       if care.rate ~= 0 then
@@ -699,6 +705,11 @@ local function UpdateStatus()
           up and 50 or 255, up and 255 or 65, 50)
       end
       parts[2], cells[2] = care.loyalty .. arrow, "care"
+    end
+    local xp = ns.PetXP()
+    if xp then
+      parts[#parts + 1] = InlineBar(size, xp.capped and 1 or math.min(xp.now / xp.need, 1), xp.capped and XP_CAPPED or XP_COLOR)
+      cells[#cells + 1] = "xp"
     end
   else
     parts[1], cells[1] = dead and "Pet is dead" or ns.HasPet() and "No pet status" or "No pet out", "none"
@@ -710,11 +721,22 @@ local function UpdateStatus()
 end
 
 local function StatusTooltip(self, cell)
+  local xp = cell == "xp" and ns.PetXP()
   Own(self)
   if cell == "food" then
     local pet = ns.CurrentPet()
     GameTooltip:SetText((pet and pet.name or "Your pet") .. " eats", 1, 0.82, 0)
     for _, food in ipairs(ns.PetDiet() or {}) do GameTooltip:AddLine(food, 1, 1, 1) end
+  elseif xp then
+    GameTooltip:SetText("Pet level " .. xp.level, 1, 0.82, 0)
+    if xp.capped then
+      GameTooltip:AddLine("Max for your level", 1, 1, 1)
+      GameTooltip:AddLine("Your pet gains experience again once you level up.", 0.7, 0.7, 0.7, true)
+    else
+      local Big = BreakUpLargeNumbers or tostring
+      GameTooltip:AddLine(("%s / %s XP (%d%%)"):format(Big(xp.now), Big(xp.need), xp.now / xp.need * 100), 1, 1, 1)
+      GameTooltip:AddLine(Big(xp.need - xp.now) .. " to level " .. xp.level + 1, 0.7, 0.7, 0.7)
+    end
   elseif cell == "care" and status.care then
     ns.AddCareLines(status.care)
   else
@@ -751,8 +773,9 @@ local function WrappedCell(segment, text, lines, mx, my)
   height = height / lines
   local line = math.floor((top - my) / height)
   if line < 0 or line >= lines then return end
-  if segment ~= mini then -- the bar on top, the food at the bottom
-    local cell = line == 0 and cells[1] or line == lines - 1 and cells[#cells] or cells[2] or cells[1]
+  if segment ~= mini then -- a line each, but the loyalty in the middle can take more
+    local fromEnd = lines - 1 - line
+    local cell = line == 0 and cells[1] or fromEnd < #cells - 2 and cells[#cells - fromEnd] or cells[2] or cells[1]
     return cell, left, top - line * height, width, height
   end
   local pitch = text:GetUnboundedStringWidth() * text:GetEffectiveScale() / #cells -- all icons are equally wide
@@ -904,12 +927,12 @@ function ns.StartTracker()
   StartSegments()
   local frame = CreateFrame("Frame")
   for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "CHAT_MSG_SYSTEM",
-    "UNIT_PET", "UNIT_HAPPINESS", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+    "UNIT_PET", "UNIT_HAPPINESS", "UNIT_PET_EXPERIENCE", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     frame:RegisterEvent(event)
   end
   frame:SetScript("OnEvent", function(_, event, unit)
     if event == "UNIT_PET" and unit ~= "player" then return end
-    if event == "UNIT_HAPPINESS" then UpdateStatus() return end
+    if event == "UNIT_HAPPINESS" or event == "UNIT_PET_EXPERIENCE" then UpdateStatus() return end
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
       inCombat = event == "PLAYER_REGEN_DISABLED"
       if inCombat then
