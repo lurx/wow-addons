@@ -143,6 +143,7 @@ local function Debug()
   end
   local s = ns.BlizzardSelection(ctx)
   for _, line in ipairs(ns.charDB.log or {}) do print("  learned: " .. line) end
+  if ns.tableProblem then print("  beast table: " .. ns.tableProblem) end
   print("  Blizzard selection: " .. (s and (s.key .. " " .. s.rank) or "none"))
 end
 

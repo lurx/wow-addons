@@ -671,6 +671,20 @@ check("no table for trainer skills", grid.shown or minWidth ~= 0, false)
 dash.scripts.OnEnter(dash)
 tip:SetOwner(UIParent); grid.scripts.OnUpdate(grid)
 check("gone when something else uses the tooltip", grid.shown or minWidth ~= 0, false)
+-- Whatever the game hides or refuses, the tooltip must be fitted after its last line.
+local fitted
+function tip:Show() self.shown = true; fitted = #lines end
+function issecretvalue(v) return v == "font" end
+swipe.scripts.OnEnter(swipe)
+check("hidden font, still a table", grid.shown and shownRows(1) == 5 and fitted == #lines, true)
+issecretvalue = nil
+function tip:SetMinimumWidth(w) if w ~= 0 then error("refused") end end
+swipe.scripts.OnEnter(swipe)
+check("no table, plain lines", lines[#lines - 1].text:find(ns.Beasts(S.swipe, 1)[4].name, 1, true), 1)
+check("and the box fits them", fitted == #lines and not grid.shown, true)
+function tip:SetMinimumWidth(w) minWidth = w end
+ns.tableProblem = nil
+tip.Show = nil
 talents.ClassBackground.left = 350; T.scripts.OnUpdate(T)
 check("follows the window", T.point[4], 350)
 PlayerSpellsFrame.strata, PlayerSpellsFrame.level = "DIALOG", 40; T.scripts.OnUpdate(T)

@@ -228,43 +228,57 @@ local function CreateBeastTable()
   return t
 end
 
-local function AddBeastTable(owner, beasts, redraw)
+-- Everything is measured before the first line is added.
+local function DrawBeastTable(owner, beasts, redraw)
   local t = beastTable or CreateBeastTable()
   beastTable = t
-  local first = GameTooltip:NumLines() + 1
+  local last = GameTooltip:NumLines()
+  local font, size, flags = TooltipFont(GameTooltip:GetLeftLine(last))
+  local widths = {}
+  for c, column in ipairs(COLUMNS) do
+    widths[c] = TextWidth(column.title, font, size, flags)
+    for _, beast in ipairs(beasts) do widths[c] = math.max(widths[c], TextWidth(column.text(beast), font, size, flags)) end
+  end
   for _ = 0, #beasts do GameTooltip:AddLine(" ") end
   local x = 0
   for c, column in ipairs(COLUMNS) do
-    local cells, width = t.cells[c], 0
+    local cells = t.cells[c]
     for i = 0, #beasts do
-      local line = GameTooltip:GetLeftLine(first + i)
+      local line, beast = GameTooltip:GetLeftLine(last + 1 + i), beasts[i]
       local cell = cells[i] or t:CreateFontString(nil, "ARTWORK", "GameTooltipText")
       cells[i] = cell
-      local font, size, flags = TooltipFont(line)
       if font then cell:SetFont(font, size, flags) else cell:SetFontObject("GameTooltipText") end
-      local text = i == 0 and column.title or column.text(beasts[i])
-      cell:SetText(text)
-      if i == 0 then
-        cell:SetTextColor(0.6, 0.6, 0.6)
-      else
-        if column.color then cell:SetTextColor(column.color(beasts[i])) else cell:SetTextColor(0.8, 0.8, 0.8) end
-      end
-      width = math.max(width, TextWidth(text, font, size, flags))
+      cell:SetText(beast and column.text(beast) or column.title)
+      if not beast then cell:SetTextColor(0.6, 0.6, 0.6)
+      elseif column.color then cell:SetTextColor(column.color(beast))
+      else cell:SetTextColor(0.8, 0.8, 0.8) end
+      cell:ClearAllPoints()
+      if column.right then cell:SetPoint("RIGHT", line, "LEFT", x + widths[c], 0)
+      else cell:SetPoint("LEFT", line, "LEFT", x, 0) end
     end
-    for i, cell in pairs(cells) do
-      cell:SetShown(i <= #beasts)
-      if i <= #beasts then
-        local line = GameTooltip:GetLeftLine(first + i)
-        cell:ClearAllPoints()
-        if column.right then cell:SetPoint("RIGHT", line, "LEFT", x + width, 0)
-        else cell:SetPoint("LEFT", line, "LEFT", x, 0) end
-      end
-    end
-    x = x + width + COLUMN_GAP
+    for i, cell in pairs(cells) do cell:SetShown(i <= #beasts) end
+    x = x + widths[c] + COLUMN_GAP
   end
   GameTooltip:SetMinimumWidth(x - COLUMN_GAP)
-  t.owner, t.redraw, t.lines = owner, redraw, first + #beasts
+  t.owner, t.redraw, t.lines = owner, redraw, last + 1 + #beasts
   t:Show()
+end
+
+-- An error here would keep the tooltip from fitting its box to the lines added so far.
+-- So if the table can't be drawn, the beasts are listed as plain lines.
+local function AddBeastTable(owner, beasts, redraw)
+  local ok, problem = pcall(DrawBeastTable, owner, beasts, redraw)
+  if ok then return end
+  ns.tableProblem = tostring(problem)
+  if beastTable then beastTable:Hide() end
+  for _, beast in ipairs(beasts) do
+    local parts = {}
+    for _, column in ipairs(COLUMNS) do
+      local text = column.text(beast)
+      if text ~= "" then parts[#parts + 1] = text end
+    end
+    GameTooltip:AddLine(table.concat(parts, ", "), 0.8, 0.8, 0.8)
+  end
 end
 
 ns.AddBeastTable, ns.BEAST_CREDIT = AddBeastTable, CREDIT
