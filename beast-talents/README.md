@@ -65,6 +65,18 @@ The same page sets how it looks:
 - **Layout:** growing down from the header or up from it, icon size and spacing.
 - **Content:** icons, pet types, coordinates, how many beasts per ability, and whether to list or count the ones above your level.
 
+## Mini tracker for EllesmereUI's data bars
+
+The zone's abilities as a row of icons on a data bar, next to the Beast Training and stable master icons. It works with the zone tracker on or off.
+
+1. In EllesmereUI's settings, open DataBars and add a **Broker Plugin** segment to a bar.
+2. Under **Plugin**, pick **Beast Talents**.
+
+- Hover an icon for the same details as in the zone tracker.
+- Click the Beast Training icon to open the tree. In combat it's dimmed and says "Available after combat".
+- The bar draws the segment, so placement, size, visibility, profiles and Unlock Mode are the bar's own. Text Scale sizes the icons. **Show Icon** is the Beast Training icon, **Show Text** the rest.
+- Other addons that show LibDataBroker sources can list it too.
+
 ## Looks
 
 - By default the tree looks like Blizzard's Talents window.

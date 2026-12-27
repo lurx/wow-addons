@@ -2,6 +2,9 @@
 -- with 120107 for Retail, or 16001 eui for Forever with EllesmereUI
 -- (from beast-talents/). It checks our logic and flow, not the real client.
 local realPrint = print
+local brokers = {}
+local function Broker(name) return name == "LibDataBroker-1.1" and { NewDataObject = function(_, key, object) brokers[key] = object; return object end } or nil end
+LibStub = setmetatable({}, { __call = function(_, name) return Broker(name) end })
 local fails, count = 0, 0
 local function check(what, got, want)
   count = count + 1
@@ -33,7 +36,10 @@ function Frame:SetTextColor(...) self.textColor = { ... } end
 function Frame:SetSize(w, h) self.width, self.height = w, h end
 function Frame:GetBottom() return self.bottom end
 function Frame:SetHeight(h) self.height = h end
-function Frame:GetHeight() return self.height end
+function Frame:GetHeight() return self.height or 0 end
+function Frame:GetWidth() return self.width or 0 end
+function Frame:GetSize() return self.width, self.height end
+function Frame:GetObjectType() return self.kind end
 function Frame:SetVerticalScroll(y) self.offset = y end
 function Frame:EnableMouseWheel(on) self.wheel = on end
 function Frame:SetTexture(t) self.texture = t end
@@ -83,7 +89,11 @@ function Frame:SetAttribute(k, v) self:Protected("SetAttribute"); self.attr[k] =
 function Frame:GetLeft() return self.left end
 function Frame:GetRight() return self.right end
 function Frame:GetTop() return self.top end
-function Frame:SetPoint(...) self:Protected("SetPoint"); self.point = { ... } end
+function Frame:SetPoint(...)
+  self:Protected("SetPoint"); self.point = { ... }
+  local corner, to, toCorner, x, y = ...
+  if corner == "TOPLEFT" and to == UIParent and toCorner == "BOTTOMLEFT" then self.left, self.top = x, y end
+end
 function Frame:SetupMenu(fn) self.menu = fn end
 function Frame:Click(button)
   if not self.enabled then return end
@@ -1076,6 +1086,63 @@ check("still there where nothing is taught", K.shown, true)
 zoneText = "zone148"; ns.UpdateTracker(); check("and back", K.shown, true)
 trackerOption("Track pet abilities in this zone").set(false)
 check("turned off", K.shown, false)
+-- The data bar segment, with the tracker off. A bar shows its icon at 1000 to 1014 and
+-- then, from 1020, a text whose icons take 20 each.
+local broker = brokers["Beast Talents"]
+local function icons(s) return select(2, s:gsub("|T", "")) end
+trackerEvent("SPELLS_CHANGED"); settle()
+check("an icon for the stables and each ability", icons(broker.text), 1 + #ns.ZoneAbilities())
+local bar = CreateFrame("Button", nil, UIParent)
+local barIcon, barText = bar:CreateTexture(), bar:CreateFontString()
+function bar:GetRegions() return barIcon, barText end
+barIcon.left, barIcon.top, barIcon.width, barIcon.height = 1000, 30, 14, 14
+barText.left, barText.top, barText.width, barText.height = 1020, 30, 20 * icons(broker.text), 14
+barText.text, barText.justify = broker.text, "LEFT"
+function barText:GetUnboundedStringWidth() return 20 * icons(self.text) end
+function barText:GetNumLines() return self.lines or 1 end
+function barText:GetJustifyH() return self.justify end
+local mouse = { 1025, 20 }
+function GetCursorPosition() return unpack(mouse) end
+local tip
+GameTooltip.SetText = function(_, text) tip = text end
+GameTooltip.IsOwned = function() return true end
+GameTooltip.Hide = function() tip = nil end
+broker.OnEnter(bar)
+local watch
+for _, f in ipairs(UIParent.kids) do if rawget(f, "button") == bar then watch = f end end
+local function hover(x, y) mouse = { x, y or 20 }; watch.scripts.OnUpdate(watch); return tip end
+check("hover starts watching", watch.shown, true)
+check("the stable icon", hover(1025):find("table master") ~= nil, true)
+local here = ns.ZoneAbilities()
+check("the first ability", hover(1045), ns.SkillName(S[here[1].key]) .. " (Rank " .. here[1].rank .. ")")
+check("the second", hover(1065), ns.SkillName(S[here[2].key]) .. " (Rank " .. here[2].rank .. ")")
+check("past the end", hover(1020 + 20 * icons(broker.text) + 5), nil)
+check("no secure button for those", cast.shown, false)
+check("Beast Training", hover(1007), "Beast Training")
+check("ready to cast, over the icon", cast.shown and cast.point[4] .. " " .. cast.point[5], "1000 30")
+check("the bar isn't locked by it", bar.secure, nil)
+broker.OnLeave(bar); cast.scripts.OnLeave(cast)
+check("leaving ends it", watch.shown or cast.shown, false)
+-- Wrapped on a vertical bar: two in each line, centered.
+barText.justify, barText.width, barText.lines = "CENTER", 40, math.ceil(icons(broker.text) / 2)
+barText.height = 14 * barText.lines
+broker.OnEnter(bar)
+check("second line, first icon", hover(1025, 10), ns.SkillName(S[here[2].key]) .. " (Rank " .. here[2].rank .. ")")
+broker.OnLeave(bar)
+trackerEvent("PLAYER_REGEN_DISABLED"); combat, message = true, nil
+check("dimmed in combat", broker.iconR, 0.4)
+broker.OnEnter(bar); hover(1007); broker.OnClick(bar)
+check("can't cast in combat, and says so", cast.shown or message, "Beast Talents: Available after combat")
+hover(1025); broker.OnClick(bar)
+combat = false; trackerEvent("PLAYER_REGEN_ENABLED")
+hover(1007); check("ready again after it", cast.shown and broker.iconR, 1)
+cast.under = bar; bar.shown = false; cast.scripts.OnUpdate(cast); watch.scripts.OnUpdate(watch)
+check("gone with the bar", cast.shown or watch.shown, false)
+zoneText = "nowhere"; trackerEvent("ZONE_CHANGED_NEW_AREA"); settle()
+check("only the stables where nothing is taught", icons(broker.text), 1)
+check("the tracker stayed off", K.shown, false)
+GameTooltip.SetText, GameTooltip.IsOwned, GameTooltip.Hide = nil, nil, nil
+zoneText = "zone148"
 combat = false; fire("PLAYER_REGEN_ENABLED")
 fire("CHAT_MSG_SYSTEM", line(99999999, ns.SkillName(S.sonicblast) .. " (Rank 2)"))
 check("Sonic Blast goes by name", ns.IsLearned("sonicblast", 2), true)

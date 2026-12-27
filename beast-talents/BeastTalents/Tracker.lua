@@ -5,7 +5,7 @@ local _, ns = ...
 -- It only shows text of our own, so it can stay up and change in combat. The one
 -- secure button, for Beast Training, is kept apart from it (see ArmCaster).
 
-local tracker, caster
+local tracker, caster, UpdateMini
 local inCombat = false
 
 -- How it looks: only what the player changed is saved, in ns.db.look.
@@ -28,6 +28,7 @@ end
 local function SetLook(key, value)
   ns.db.look[key] = value
   ns.UpdateTracker()
+  UpdateMini()
 end
 
 -- What can be learned here: { key, rank, beasts = all in this zone, near = those to
@@ -83,9 +84,18 @@ local function Users(key)
   return table.concat(can, ", ")
 end
 
+-- Next to the tracker, or for an icon on a data bar on the side away from the screen's edge.
+local function Own(self)
+  if not self.onBar then GameTooltip:SetOwner(self, "ANCHOR_LEFT") return end
+  GameTooltip:SetOwner(self, "ANCHOR_NONE")
+  GameTooltip:ClearAllPoints()
+  local below = (self:GetTop() or 0) > UIParent:GetHeight() / 2
+  GameTooltip:SetPoint(below and "TOP" or "BOTTOM", self, below and "BOTTOM" or "TOP", 0, below and -6 or 6)
+end
+
 local function RowTooltip(self)
   local entry = self.entry
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  Own(self)
   GameTooltip:SetText(Title(entry), 1, 0.82, 0)
   GameTooltip:AddLine("Needs pet level " .. ns.SKILLS[entry.key].ranks[entry.rank].level, 1, 1, 1)
   GameTooltip:AddLine("Pets: " .. Users(entry.key), 0.7, 0.7, 0.7, true)
@@ -138,7 +148,7 @@ end
 
 local function StableTooltip(self)
   local zone, list, inZone = ns.ZoneName() or "this zone", ns.StableMasters()
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  Own(self)
   if inZone then
     GameTooltip:SetText((#list == 1 and "Stable master in " or "Stable masters in ") .. zone, 1, 0.82, 0)
   else
@@ -156,7 +166,7 @@ local function StableTooltip(self)
 end
 
 local function TrainTooltip(self)
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  Own(self)
   GameTooltip:SetText("Beast Training", 1, 0.82, 0)
   GameTooltip:AddLine(InCombatLockdown() and "Available after combat" or ns.PetFamily() and "Click to open the tree and train your pet."
     or "Click to browse the trees. Training needs your pet out.", 0.7, 0.7, 0.7, true)
@@ -180,10 +190,14 @@ local function ArmCaster(icon)
     end)
     caster:SetScript("OnEnter", TrainTooltip)
     caster:SetScript("OnLeave", function() GameTooltip_Hide(); DisarmCaster() end)
+    caster:SetScript("OnUpdate", function(self) -- never outlives the icon it covers
+      if not self.under:IsVisible() then DisarmCaster() end
+    end)
   end
   local left, top = icon:GetLeft(), icon:GetTop()
   if not (left and top) then return end
   caster:SetAttribute("type", ns.PetFamily() and "spell" or nil) -- without a pet there's nothing to train
+  caster.onBar, caster.under = icon.onBar, icon.onBar or icon
   caster:SetFrameStrata(icon:GetFrameStrata())
   caster:SetFrameLevel(icon:GetFrameLevel() + 10)
   caster:SetSize(icon:GetSize())
@@ -490,6 +504,126 @@ function ns.UpdateTracker()
   if tracker.up ~= GrowsUp() then SaveSpot() end
 end
 
+---------------------------------------------------------------------------
+-- The mini tracker: a segment for data bars
+---------------------------------------------------------------------------
+
+-- A LibDataBroker source, which EllesmereUI's data bars take in through their Broker
+-- Plugin segment, as other bars do. The bar draws it, so it follows all of the bar's own
+-- rules. The icon is Beast Training; the text is one inline icon for the stable masters
+-- and one for each ability of the zone. Works with the tracker itself off.
+local STABLE = "|TInterface\\Minimap\\Tracking\\StableMaster:0|t"
+local broker, watcher, spot
+local cells = {} -- what each inline icon stands for: "stable" or an entry of ns.ZoneAbilities()
+
+function UpdateMini()
+  if not broker then return end
+  local icons = { STABLE }
+  cells = { "stable" }
+  for i, entry in ipairs((ns.ZoneAbilities())) do
+    icons[i + 1] = ("|T%s:0:0:0:0:64:64:5:59:5:59|t"):format(ns.SKILLS[entry.key].icon)
+    cells[i + 1] = entry
+  end
+  broker.text = table.concat(icons, " ")
+  local shade = inCombat and 0.4 or 1 -- Beast Training can't be cast now
+  broker.iconR, broker.iconG, broker.iconB = shade, shade, shade
+end
+
+-- Where a region of the bar is on the screen: left, top, width, height, in the units of
+-- the mouse position.
+local function ScreenRect(region)
+  local scale, left, top = region:GetEffectiveScale(), region:GetLeft(), region:GetTop()
+  if left and top then return left * scale, top * scale, region:GetWidth() * scale, region:GetHeight() * scale end
+end
+
+-- The icon under the mouse and its place on the screen. The bar only hands over its own
+-- button, so the icons are found by where their text is. All are equally wide.
+local function CellUnderMouse(button)
+  local mx, my = GetCursorPosition()
+  local icon, text
+  for _, region in ipairs({ button:GetRegions() }) do
+    if region:IsShown() then
+      local kind = region:GetObjectType()
+      if kind == "FontString" and (region:GetText() or ""):find(STABLE, 1, true) then text = region
+      elseif kind == "Texture" and region:GetDrawLayer() ~= "HIGHLIGHT" then icon = icon or region end
+    end
+  end
+  if icon then
+    local left, top, width, height = ScreenRect(icon)
+    if left and mx >= left - 3 and mx <= left + width + 3 and my <= top + 3 and my >= top - height - 3 then
+      return "train", left, top, width, height
+    end
+  end
+  if not text then return end
+  local left, top, width, height = ScreenRect(text)
+  if not left then return end
+  local pitch = text:GetUnboundedStringWidth() * text:GetEffectiveScale() / #cells
+  if pitch <= 0 then return end
+  -- On a vertical bar the icons wrap, and each line is centered.
+  local lines = math.max(text:GetNumLines() or 1, 1)
+  local perLine = #cells
+  if lines > 1 then
+    perLine = math.max(1, math.floor(width / pitch + 0.25))
+    if math.ceil(#cells / perLine) ~= lines then perLine = math.ceil(#cells / lines) end
+  end
+  local line = lines > 1 and math.floor((top - my) / (height / lines)) or 0
+  if line < 0 or line >= lines then return end
+  local first = line * perLine
+  local count = math.min(perLine, #cells - first)
+  if text:GetJustifyH() == "CENTER" then left = left + (width - count * pitch) / 2 end
+  local n = math.floor((mx - left) / pitch)
+  if n < 0 or n >= count or (lines == 1 and mx > left + math.max(width, pitch)) then return end
+  return cells[first + n + 1], left + n * pitch, top - line * height / lines, pitch, height / lines
+end
+
+local function HideMiniTooltip()
+  if spot and GameTooltip:IsOwned(spot) then GameTooltip:Hide() end
+end
+
+local function WatchMouse(self)
+  local button = self.button
+  if not button:IsVisible() then self:Hide() return end
+  local cell, left, top, width, height = CellUnderMouse(button)
+  if cell ~= self.cell then
+    self.cell = cell
+    HideMiniTooltip()
+    if not cell then return end
+    local scale = UIParent:GetEffectiveScale()
+    spot.onBar, spot.entry = button, type(cell) == "table" and cell or nil
+    spot:SetFrameStrata(button:GetFrameStrata())
+    spot:SetFrameLevel(button:GetFrameLevel())
+    spot:SetSize(width / scale, height / scale)
+    spot:ClearAllPoints()
+    spot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / scale, top / scale)
+    if cell == "train" then TrainTooltip(spot) elseif cell == "stable" then StableTooltip(spot) else RowTooltip(spot) end
+  end
+  if cell == "train" and not (caster and caster:IsShown()) then ArmCaster(spot) end
+end
+
+local function StartMini()
+  local lib = LibStub and LibStub("LibDataBroker-1.1", true)
+  if not lib then return end
+  spot = CreateFrame("Frame", nil, UIParent)
+  watcher = CreateFrame("Frame")
+  watcher:Hide()
+  watcher:SetScript("OnUpdate", WatchMouse)
+  watcher:SetScript("OnHide", function(self) self.cell = nil; HideMiniTooltip() end)
+  broker = lib:NewDataObject("Beast Talents", {
+    type = "data source",
+    text = STABLE,
+    icon = ns.SpellIcon(ns.BEAST_TRAINING, "Interface\\Icons\\Ability_Hunter_BeastCall"),
+    iconCoords = { 0.07, 0.93, 0.07, 0.93 },
+    OnEnter = function(button) watcher.button = button; watcher:Show() end,
+    OnLeave = function() watcher:Hide() end,
+    OnClick = function(button)
+      if InCombatLockdown() and CellUnderMouse(button) == "train" then
+        UIErrorsFrame:AddMessage("Beast Talents: Available after combat", 1, 0.82, 0)
+      end
+    end,
+  })
+  UpdateMini()
+end
+
 -- Turns the tracker on or off, from the options, the tree window or its own X.
 function ns.SetTracker(on)
   ns.db.tracker = on
@@ -504,13 +638,14 @@ end
 -- One update per burst of events. New levels and spells take a moment to show up.
 local pending = false
 local function UpdateSoon()
-  if pending or not ns.db.tracker then return end
+  if pending or not (ns.db.tracker or broker) then return end
   pending = true
-  C_Timer.After(0.5, function() pending = false; ns.UpdateTracker() end)
+  C_Timer.After(0.5, function() pending = false; ns.UpdateTracker(); UpdateMini() end)
 end
 
 -- Called at login, for hunters.
 function ns.StartTracker()
+  StartMini()
   local frame = CreateFrame("Frame")
   for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "CHAT_MSG_SYSTEM",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
@@ -522,6 +657,7 @@ function ns.StartTracker()
       if inCombat then DisarmCaster() -- still allowed: the lock comes right after this
       elseif tracker and tracker.header.train:IsMouseMotionFocus() then ArmCaster(tracker.header.train) end
       if Look("hideCombat") then ns.UpdateTracker() end
+      UpdateMini()
     else
       UpdateSoon()
     end
@@ -575,6 +711,7 @@ ns.TRACKER_OPTIONS = {
     { text = "Reset look", button = true, set = function()
       ns.db.look = {}
       ns.UpdateTracker()
+      UpdateMini()
     end },
   },
   { title = "BACKGROUND",
