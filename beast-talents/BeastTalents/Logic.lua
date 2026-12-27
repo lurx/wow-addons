@@ -115,8 +115,8 @@ function ns.Explain(skill, rank, state, ctx)
     return "Click to add this rank.", true
   end
   if state == "planned" then
-    local text = ctx.planned[skill.key] == rank and "Added. Click again to take it back." or "Comes with the higher rank you added."
-    return text .. (ctx.open and " Train teaches it." or " Open Beast Training to train it."), true
+    local text = ctx.planned[skill.key] == rank and "Added." or "Comes with the higher rank you added."
+    return text .. " Right-click to take it back." .. (ctx.open and " Train teaches it." or " Open Beast Training to train it."), true
   end
   if state == "unlearned" then
     if skill.wild then

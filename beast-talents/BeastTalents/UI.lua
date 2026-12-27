@@ -165,16 +165,16 @@ local function ReadContext()
   ctx.planned = plan
 end
 
--- Like a talent: a click adds the rank, another click or a right-click takes it back.
+-- Like a talent: a click adds the rank, a right-click takes it back.
 local function ClickSquare(self, button)
   local p = self.pick
   if not p or InCombatLockdown() then return end
   pick = { key = p.key, rank = p.rank }
   ReadContext()
-  local planned = ctx.mine and plan[p.key]
-  if planned and (planned == p.rank or button == "RightButton" and planned > p.rank) then
-    plan[p.key] = nil
-  elseif ctx.mine and button ~= "RightButton" and ns.CanPlan(ns.SKILLS[p.key], p.rank, ctx) then
+  local planned = plan[p.key] or 0
+  if ctx.mine and button == "RightButton" then
+    if planned >= p.rank then plan[p.key] = nil end
+  elseif ctx.mine and planned < p.rank and ns.CanPlan(ns.SKILLS[p.key], p.rank, ctx) then
     plan[p.key] = p.rank
   end
   trainNote = nil

@@ -16,7 +16,7 @@ Created by Lurx.
   - **Grey frame:** not available now. Hover to see why. The darkest ones need a higher pet level, or you haven't learned them yet.
 - The number on each branch is the training points your pet has spent there.
 - Under the training points: your pet's exact happiness, with marks where it turns Content and Happy, and its loyalty. A green arrow means it's gaining loyalty, a red one that it's losing it. No arrow means it isn't changing.
-- Click a green rank to add it, like a talent. It gets a small plus, and its cost is taken off the points shown. Click it again or right-click it to take it back.
+- Click a green rank to add it, like a talent. It gets a small plus, and its cost is taken off the points shown. Right-click it to take it back.
 - **Train** teaches your pet everything you added. The number on the button is how many abilities that is.
 - Pets can skip ranks, and a rank's cost covers the ones below it. So you add one rank per ability, the highest you want.
 - `/beast` opens the tree anywhere, to look around without training.

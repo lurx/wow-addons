@@ -498,7 +498,7 @@ end
 check("swipe is off", ns.RankState(S.swipe, 1, ns.ReadContext(ns.familyById[4])), "unlearned")
 check("nothing added yet", BeastTalentsTrain.enabled, false)
 
--- Like talents: click to add, click again or right-click to take back, then Train.
+-- Like talents: click to add, right-click to take back, then Train.
 local points = BeastTalentsFrame.points
 local free = points.text
 tile("claw", 2):Click()
@@ -506,9 +506,9 @@ check("click adds", tile("claw", 2).plus.shown and BeastTalentsTrain.text, "Trai
 check("its cost is taken off", points.text, free - ns.RankCost(S.claw, 2, ns.ReadContext(ns.familyById[4])))
 check("nothing trained or selected yet", tostring(bought) .. ClassTrainerFrame.selectedService, "nil2")
 tile("claw", 2):Click()
-check("click again takes back", tile("claw", 2).plus.shown or BeastTalentsTrain.enabled or points.text ~= free, false)
-tile("claw", 2):Click(); tile("claw", 2):Click("RightButton")
-check("right-click takes back", BeastTalentsTrain.enabled, false)
+check("click again keeps it", tile("claw", 2).plus.shown and BeastTalentsTrain.text, "Train (1)")
+tile("claw", 2):Click("RightButton")
+check("right-click takes back", tile("claw", 2).plus.shown or BeastTalentsTrain.enabled or points.text ~= free, false)
 tile("claw", 2):Click("RightButton")
 check("right-click never adds", BeastTalentsTrain.enabled, false)
 tile("swipe"):Click()
@@ -527,8 +527,9 @@ ns.OPTIONS[4].set("all")
 tile("growl", 3):Click()
 check("lower ranks come along", tile("growl", 1).plus.shown and tile("growl", 2).plus.shown and BeastTalentsTrain.text, "Train (1)")
 tile("growl", 2):Click()
-check("clicking a lower one steps down", tile("growl", 2).plus.shown and not tile("growl", 3).plus.shown, true)
-tile("growl", 2):Click()
+check("clicking a lower one takes nothing away", tile("growl", 3).plus.shown, true)
+tile("growl", 2):Click("RightButton")
+check("right-clicking it takes the skill back", tile("growl", 1).plus.shown or tile("growl", 3).plus.shown, false)
 
 -- Several at once, one of them scrolled out of view. Blizzard's list stays hidden.
 bought = nil
