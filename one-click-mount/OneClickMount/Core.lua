@@ -1368,8 +1368,11 @@ local function FindInBags(e)
   end
 end
 
+-- A flight path counts as mounted, but riding gear doesn't speed it up.
+local function OnTaxi() return UnitOnTaxi and UnitOnTaxi("player") end
+
 local function PutGearOn()
-  if not ns.CLASSIC_RULES or InCombatLockdown() then return end
+  if not ns.CLASSIC_RULES or InCombatLockdown() or OnTaxi() then return end
   local wanted = ns.WantedGear()
   if #wanted == 0 then return end
   local swaps = Swaps()
@@ -1410,7 +1413,7 @@ end
 -- Put back what was there (out of combat only; otherwise after combat).
 local restorePending = false
 local function TakeGearOff()
-  if not OneClickMountCharDB or IsMounted() then return end
+  if not OneClickMountCharDB or (IsMounted() and not OnTaxi()) then return end
   local swaps = Swaps()
   if not next(swaps) then return end
   if InCombatLockdown() then restorePending = true return end
@@ -1467,13 +1470,14 @@ function ns.QueueGearOn(tries)
     local busy = (UnitCastingInfo and UnitCastingInfo("player")) or (UnitChannelInfo and UnitChannelInfo("player"))
     if busy and tries < 5 then return ns.QueueGearOn(tries + 1) end
     gearQueued = false
-    if IsMounted() then PutGearOn() end
+    if IsMounted() and not OnTaxi() then PutGearOn() end
   end)
 end
 
 local gear = CreateFrame("Frame")
 gear:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 gear:RegisterEvent("PLAYER_REGEN_ENABLED")
+gear:RegisterEvent("PLAYER_CONTROL_LOST")
 gear:RegisterEvent("PLAYER_ENTERING_WORLD")
 gear:RegisterEvent("BAG_UPDATE_DELAYED")
 gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -1500,6 +1504,9 @@ gear:SetScript("OnEvent", function(_, event)
     -- The game refuses gear changes while you're casting, so the gear goes
     -- on as soon as you're on the mount, and comes off when you get down.
     if IsMounted() then ns.QueueGearOn() else C_Timer.After(0.2, TakeGearOff) end
+  elseif event == "PLAYER_CONTROL_LOST" then
+    -- Taking off on a flight path: if riding gear went on anyway, take it off.
+    C_Timer.After(0.5, function() if OnTaxi() then TakeGearOff() end end)
   elseif event == "PLAYER_REGEN_ENABLED" then
     if restorePending then TakeGearOff() end
   elseif event == "PLAYER_ENTERING_WORLD" then
