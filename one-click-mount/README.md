@@ -95,7 +95,7 @@ The same files work in both games. The addon detects which one it's running in a
 - `/ocm eui` opens One-Click Mount's page in EllesmereUI's options.
 - `/ocm debug` prints the button's current macro, for bug reports.
 - `/ocm gear` shows what the riding gear swap sees (Forever), and `/ocm gear trace` logs each swap as it happens.
-- `/ocm gearlog` shows the riding gear log (Forever): every mount, dismount, form change, flight path, combat change and gear swap, with what was in each slot. It's kept across reloads (newest 500 lines, in the SavedVariables file). `/ocm gearlog 100` shows more lines, `/ocm gearlog clear` empties it.
+- `/ocm gearlog` shows the riding gear log (Forever): every mount, dismount, form change, flight path, combat change and gear swap, with what was in each slot. It's off by default: turn it on with the Riding gear log switch under Debug on the General tab, or `/ocm gearlog on` (`off` to stop). It's kept across reloads (newest 500 lines, in the SavedVariables file). `/ocm gearlog 100` shows more lines, `/ocm gearlog clear` empties it.
 
 ## FAQ
 

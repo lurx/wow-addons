@@ -1429,8 +1429,18 @@ local function GearState()
   return table.concat(parts, " ")
 end
 
+-- Off by default; the Debug switch on the General tab (or /ocm gearlog on)
+-- turns it on for all your characters, and it stays on across reloads.
+function ns.GearLogEnabled() return OneClickMountDB and OneClickMountDB.gearLogOn and true or false end
+function ns.SetGearLogEnabled(v)
+  if not OneClickMountDB then return end
+  OneClickMountDB.gearLogOn = v and true or nil
+  if v then ns.GearLog("log started") end
+end
+
 function ns.GearLog(what, withState)
   if not ns.CLASSIC_RULES or not OneClickMountCharDB then return end
+  if not ns.GearLogEnabled() then return end
   local log = OneClickMountCharDB.gearLog
   if type(log) ~= "table" then log = {}; OneClickMountCharDB.gearLog = log end
   local line = ("%s +%.1f %s"):format(date("%m-%d %H:%M:%S"), GetTime() % 1000, what)
@@ -1452,14 +1462,20 @@ end
 
 function ns.ShowGearLog(arg)
   local log = OneClickMountCharDB and OneClickMountCharDB.gearLog or {}
+  if arg == "on" or arg == "off" then
+    ns.SetGearLogEnabled(arg == "on")
+    print("|cff66ccffOne-Click Mount:|r riding gear log " .. arg .. ".")
+    if ns.RefreshUI then ns.RefreshUI() end
+    return
+  end
   if arg == "clear" then
     if OneClickMountCharDB then OneClickMountCharDB.gearLog = {} end
     print("|cff66ccffOne-Click Mount:|r riding gear log cleared.")
     return
   end
   local n = tonumber(arg) or 40
-  print(("|cff66ccffOne-Click Mount:|r riding gear log, last %d of %d lines (all of it is in the SavedVariables file):")
-    :format(math.min(n, #log), #log))
+  print(("|cff66ccffOne-Click Mount:|r riding gear log (%s), last %d of %d lines (all of it is in the SavedVariables file):")
+    :format(ns.GearLogEnabled() and "on" or "off: turn it on under Debug, or /ocm gearlog on", math.min(n, #log), #log))
   for i = math.max(1, #log - n + 1), #log do print(log[i]) end
 end
 

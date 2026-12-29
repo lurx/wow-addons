@@ -870,6 +870,18 @@ local GENERAL = {
   GeneralRow("shift", "Shift", ns.CLASSIC_RULES and "Anything" or "Vendor, passenger...", 4),
   GeneralRow("ctrl", "Ctrl", "Anything", 4),
   GeneralRow("alt", "Alt", "Anything", 4),
+  {
+    label = "Riding gear log", hint = "every mount, dismount and gear swap", slots = 0, compact = true,
+    group = "debug", gearLog = true,
+    list = function() return {} end,
+    isOn = function() return ns.GearLogEnabled() end,
+    setOn = function(v) ns.SetGearLogEnabled(v) end,
+    note = function()
+      local log = OneClickMountCharDB and OneClickMountCharDB.gearLog
+      local n = type(log) == "table" and #log or 0
+      return n > 0 and (n .. " lines: /ocm gearlog") or "/ocm gearlog"
+    end,
+  },
 }
 
 -- Which card each row sits in.
@@ -881,7 +893,8 @@ for _, row in ipairs(GENERAL) do
 end
 -- Flying, its sub-row and Ground are locked off until the character can ride.
 for _, row in ipairs(GENERAL) do
-  if row.acceptKey == "flying" or row.acceptKey == "ground" or row.acceptKey == "gear" or row.compact then
+  if row.acceptKey == "flying" or row.acceptKey == "ground" or row.acceptKey == "gear"
+    or (row.compact and row.group == "mounts") then
     row.needsRiding = true
   end
 end
@@ -891,7 +904,7 @@ end
 -- mount-speed items stop working above level 70).
 if not ns.CLASSIC_RULES then
   for i = #GENERAL, 1, -1 do
-    if GENERAL[i].acceptKey == "gear" then table.remove(GENERAL, i) end
+    if GENERAL[i].acceptKey == "gear" or GENERAL[i].gearLog then table.remove(GENERAL, i) end
   end
 end
 
@@ -914,19 +927,23 @@ end
 local function BuildGeneral(parent)
   local v = { frame = parent, widgets = {} }
   -- Mounts card: Flying (+ its sub-row), Ground, Combat; Modifiers card: Shift/Ctrl/Alt.
-  local full, compact, mods = 0, 0, 0
+  local full, compact, mods, debug = 0, 0, 0, 0
   for _, row in ipairs(GENERAL) do
     if row.group == "mods" then mods = mods + 1
+    elseif row.group == "debug" then debug = debug + 1
     elseif row.compact then compact = compact + 1
     else full = full + 1 end
   end
   local mountsCard = CreateCard(parent, 0, full, "Mounts", compact * SUB_H)
   local modsCard = CreateCard(parent, mountsCard.bottom - GAP, mods, "Modifiers")
-  local y, firstIn = -CARD_HEAD, { mounts = true, mods = true }
+  -- Debug card (Forever): the riding gear log switch.
+  local debugCard = debug > 0 and CreateCard(parent, modsCard.bottom - GAP, 0, "Debug", debug * SUB_H) or nil
+  local lastCard = debugCard or modsCard
+  local y, firstIn = -CARD_HEAD, { mounts = true, mods = true, debug = true }
   local lastGroup
   for r = 1, #GENERAL do
     local row = GENERAL[r]
-    local card = (row.group == "mods") and modsCard or mountsCard
+    local card = (row.group == "mods") and modsCard or (row.group == "debug") and debugCard or mountsCard
     if row.group ~= lastGroup then y = -CARD_HEAD; lastGroup = row.group end
     local first = firstIn[row.group]
     firstIn[row.group] = false
@@ -940,8 +957,8 @@ local function BuildGeneral(parent)
   v.modsHint:SetText("Hold a key while clicking. Works everywhere.")
 
   v.help = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  v.help:SetPoint("TOPLEFT", 4, modsCard.bottom - 10)
-  v.help:SetPoint("TOPRIGHT", -4, modsCard.bottom - 10)
+  v.help:SetPoint("TOPLEFT", 4, lastCard.bottom - 10)
+  v.help:SetPoint("TOPRIGHT", -4, lastCard.bottom - 10)
   v.help:SetJustifyH("LEFT")
   v.help:SetTextColor(0.6, 0.6, 0.6)
   v.help:SetText((ns.HAS_FLYING
@@ -956,7 +973,7 @@ local function BuildGeneral(parent)
   -- the footer. Only for our own window, not EllesmereUI's options page.
   function v:FitHelp()
     if parent ~= pages[1] then return end
-    local need = TOP - modsCard.bottom + 10 + (self.help:GetStringHeight() or 0) + 8 + FOOT
+    local need = TOP - lastCard.bottom + 10 + (self.help:GetStringHeight() or 0) + 8 + FOOT
     local h = math.max(HEIGHT, math.ceil(need))
     if math.abs(P:GetHeight() - h) > 0.5 then P:SetHeight(h) end
   end
@@ -966,7 +983,7 @@ local function BuildGeneral(parent)
     for r, w in ipairs(self.widgets) do RefreshRow(w, GENERAL[r], false) end
   end
   views[#views + 1] = v
-  return v, -modsCard.bottom + 44
+  return v, -lastCard.bottom + 44
 end
 
 local function PresetRow(key, label, hint, slots, opts)
