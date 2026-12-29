@@ -1110,6 +1110,10 @@ SlashCmdList.ONECLICKMOUNT = function(msg)
     if ns.DebugGear then ns.DebugGear() end
     return
   end
+  if msg == "gearlog" or msg:match("^gearlog ") then
+    if ns.ShowGearLog then ns.ShowGearLog(msg:match("^gearlog%s+(.+)$")) end
+    return
+  end
   if msg == "gear trace" then
     ns.gearTrace = not ns.gearTrace
     print("|cff66ccffOne-Click Mount:|r riding gear trace " .. (ns.gearTrace and "on" or "off") .. ".")
@@ -1371,16 +1375,110 @@ end
 -- A flight path counts as mounted, but riding gear doesn't speed it up.
 local function OnTaxi() return UnitOnTaxi and UnitOnTaxi("player") end
 
+---------------------------------------------------------------------------
+-- Riding gear log. Every mount, dismount, form change, flight path, combat
+-- change and gear swap is written to OneClickMountCharDB.gearLog, so it
+-- survives /reload and logout. /ocm gearlog shows it, /ocm gearlog clear
+-- empties it. Kept to the newest GEARLOG_MAX lines.
+---------------------------------------------------------------------------
+local GEARLOG_MAX = 500
+local lastGearAction = 0
+
+local function ItemName(idOrLink)
+  if not idOrLink then return "empty" end
+  local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local name = info and info(idOrLink)
+  if not name and C_Item and C_Item.GetItemNameByID and type(idOrLink) == "number" then
+    name = C_Item.GetItemNameByID(idOrLink)
+  end
+  return (name or tostring(idOrLink))
+end
+
+local function SlotText(slot)
+  return ItemName(GetInventoryItemID("player", slot))
+end
+
+-- The state worth knowing at each line: mounted, taxi, form, combat, casting,
+-- and what's in both trinket slots plus any slot we swapped.
+local function GearState()
+  local form = GetShapeshiftForm and GetShapeshiftForm() or 0
+  local cast = (UnitCastingInfo and UnitCastingInfo("player")) or (UnitChannelInfo and UnitChannelInfo("player"))
+  local parts = {
+    "mounted=" .. tostring(IsMounted() and true or false),
+    "taxi=" .. tostring(OnTaxi() and true or false),
+    "form=" .. tostring(form),
+    "combat=" .. tostring(InCombatLockdown() and true or false),
+  }
+  if UnitAffectingCombat and UnitAffectingCombat("player") then parts[#parts + 1] = "inCombatFlag" end
+  if cast then parts[#parts + 1] = "casting=" .. tostring(cast) end
+  local slots = { [13] = true, [14] = true }
+  local swaps = OneClickMountCharDB and OneClickMountCharDB.gearSwap
+  if swaps then for slot in pairs(swaps) do slots[slot] = true end end
+  local list = {}
+  for slot in pairs(slots) do list[#list + 1] = slot end
+  table.sort(list)
+  for _, slot in ipairs(list) do parts[#parts + 1] = ("s%d=%s"):format(slot, SlotText(slot)) end
+  if swaps and next(swaps) then
+    local sw = {}
+    for slot, w in pairs(swaps) do
+      sw[#sw + 1] = ("%d:%s<-%s"):format(slot, ItemName(w.item), w.link and ItemName(w.link) or "empty")
+    end
+    table.sort(sw)
+    parts[#parts + 1] = "swaps{" .. table.concat(sw, ",") .. "}"
+  end
+  return table.concat(parts, " ")
+end
+
+function ns.GearLog(what, withState)
+  if not ns.CLASSIC_RULES or not OneClickMountCharDB then return end
+  local log = OneClickMountCharDB.gearLog
+  if type(log) ~= "table" then log = {}; OneClickMountCharDB.gearLog = log end
+  local line = ("%s +%.1f %s"):format(date("%m-%d %H:%M:%S"), GetTime() % 1000, what)
+  if withState ~= false then line = line .. " | " .. GearState() end
+  log[#log + 1] = line
+  while #log > GEARLOG_MAX do table.remove(log, 1) end
+  if ns.gearTrace then print("|cff66ccffOCM gear:|r " .. line) end
+end
+local GearLog = ns.GearLog
+
+-- A second later, did the slot end up holding what we asked for?
+local function VerifyLater(slot, wantID, why)
+  C_Timer.After(1, function()
+    local now = GetInventoryItemID("player", slot)
+    GearLog(("verify %s slot %d: want %s, has %s -> %s"):format(why, slot, ItemName(wantID), ItemName(now),
+      (now == wantID) and "OK" or "MISMATCH"))
+  end)
+end
+
+function ns.ShowGearLog(arg)
+  local log = OneClickMountCharDB and OneClickMountCharDB.gearLog or {}
+  if arg == "clear" then
+    if OneClickMountCharDB then OneClickMountCharDB.gearLog = {} end
+    print("|cff66ccffOne-Click Mount:|r riding gear log cleared.")
+    return
+  end
+  local n = tonumber(arg) or 40
+  print(("|cff66ccffOne-Click Mount:|r riding gear log, last %d of %d lines (all of it is in the SavedVariables file):")
+    :format(math.min(n, #log), #log))
+  for i = math.max(1, #log - n + 1), #log do print(log[i]) end
+end
+
 local function PutGearOn()
-  if not ns.CLASSIC_RULES or InCombatLockdown() or OnTaxi() then return end
+  if not ns.CLASSIC_RULES then return end
+  if InCombatLockdown() then GearLog("put on: skipped, in combat") return end
+  if OnTaxi() then GearLog("put on: skipped, flight path") return end
   local wanted = ns.WantedGear()
-  if #wanted == 0 then return end
+  if #wanted == 0 then GearLog("put on: nothing to wear here") return end
   local swaps = Swaps()
   local used = {}
   -- Gear already worn keeps its slot.
   for _, e in ipairs(wanted) do
     for slot = 1, 19 do
-      if WornIn(e, slot) then e._worn = slot; used[slot] = true break end
+      if WornIn(e, slot) then
+        e._worn = slot; used[slot] = true
+        GearLog(("put on: %s already worn in slot %d"):format(ItemName(e.id), slot), false)
+        break
+      end
     end
   end
   for _, e in ipairs(wanted) do
@@ -1388,6 +1486,7 @@ local function PutGearOn()
       e._worn = nil
     else
       local slots = SLOTS_FOR[EquipLoc(e.id) or ""]
+      if not slots then GearLog(("put on: %s has no slot type (%s)"):format(ItemName(e.id), tostring(EquipLoc(e.id))), false) end
       for _, slot in ipairs(slots or {}) do
         if not used[slot] then
           used[slot] = true
@@ -1398,11 +1497,12 @@ local function PutGearOn()
           else
             swaps[slot].item = e.id
           end
-          if ns.gearTrace then
-            print(("|cff66ccffOCM gear %.1f:|r equip %s -> slot %d (casting: %s)"):format(GetTime(),
-              tostring(e.name or e.id), slot, tostring((UnitCastingInfo and UnitCastingInfo("player")) or "no")))
-          end
+          GearLog(("put on: %s -> slot %d (was %s, comes back from %s)"):format(ItemName(e.id), slot,
+            SlotText(slot), swaps[slot].link and "slot item" or
+            (swaps[slot].bag and ("bag %d/%d"):format(swaps[slot].bag, swaps[slot].bagSlot or 0) or "unknown bag")))
+          lastGearAction = GetTime()
           ns.EquipItem(e.link or e.id, slot)
+          VerifyLater(slot, e.id, "put on")
           break
         end
       end
@@ -1413,18 +1513,33 @@ end
 -- Put back what was there (out of combat only; otherwise after combat).
 local restorePending = false
 local function TakeGearOff()
-  if not OneClickMountCharDB or (IsMounted() and not OnTaxi()) then return end
+  if not OneClickMountCharDB then return end
   local swaps = Swaps()
   if not next(swaps) then return end
-  if InCombatLockdown() then restorePending = true return end
+  if IsMounted() and not OnTaxi() then GearLog("take off: skipped, still mounted") return end
+  if InCombatLockdown() then
+    if not restorePending then GearLog("take off: in combat, waiting for combat to end") end
+    restorePending = true
+    return
+  end
   restorePending = false
+  GearLog("take off: start")
   for slot, swap in pairs(swaps) do
     swaps[slot] = nil
     -- If you changed that slot yourself while riding, leave it alone.
-    if GetInventoryItemID("player", slot) == swap.item then
+    local now = GetInventoryItemID("player", slot)
+    if now ~= swap.item then
+      GearLog(("take off: slot %d holds %s, not %s: left alone"):format(slot, ItemName(now), ItemName(swap.item)), false)
+    end
+    if now == swap.item then
+      lastGearAction = GetTime()
       if swap.link then
+        GearLog(("take off: slot %d %s -> back to %s"):format(slot, ItemName(swap.item), ItemName(swap.link)), false)
         ns.EquipItem(swap.link, slot)
+        local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+        VerifyLater(slot, instant and instant(swap.link) or nil, "take off")
       else
+        GearLog(("take off: slot %d %s -> bag (was empty)"):format(slot, ItemName(swap.item)), false)
         -- The slot was empty: put the piece back in the bag slot it came
         -- from, or else the first bag with room (the backpack may be full).
         PickupInventoryItem(slot)
@@ -1451,7 +1566,11 @@ local function TakeGearOff()
             break
           end
         end
-        if not placed then ClearCursor() end -- no room anywhere: it stays on
+        if not placed then
+          ClearCursor() -- no room anywhere: it stays on
+          GearLog(("take off: no bag room for %s, it stays on"):format(ItemName(swap.item)), false)
+        end
+        VerifyLater(slot, nil, "take off")
       end
     end
   end
@@ -1468,9 +1587,13 @@ function ns.QueueGearOn(tries)
   tries = tries or 0
   C_Timer.After(0.4, function()
     local busy = (UnitCastingInfo and UnitCastingInfo("player")) or (UnitChannelInfo and UnitChannelInfo("player"))
-    if busy and tries < 5 then return ns.QueueGearOn(tries + 1) end
+    if busy and tries < 5 then
+      GearLog(("put on: waiting, casting %s (try %d)"):format(tostring(busy), tries + 1), false)
+      return ns.QueueGearOn(tries + 1)
+    end
     gearQueued = false
-    if IsMounted() and not OnTaxi() then PutGearOn() end
+    if not IsMounted() then GearLog("put on: no longer mounted") return end
+    PutGearOn()
   end)
 end
 
@@ -1478,13 +1601,50 @@ local gear = CreateFrame("Frame")
 gear:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 gear:RegisterEvent("PLAYER_REGEN_ENABLED")
 gear:RegisterEvent("PLAYER_CONTROL_LOST")
+gear:RegisterEvent("PLAYER_CONTROL_GAINED")
+gear:RegisterEvent("PLAYER_REGEN_DISABLED")
+gear:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+gear:RegisterEvent("UI_ERROR_MESSAGE")
+gear:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+gear:RegisterEvent("PLAYER_LOGOUT")
 gear:RegisterEvent("PLAYER_ENTERING_WORLD")
 gear:RegisterEvent("BAG_UPDATE_DELAYED")
 gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local hadGear, itemRefreshQueued
-gear:SetScript("OnEvent", function(_, event)
-  if ns.gearTrace and event ~= "BAG_UPDATE_DELAYED" and event ~= "GET_ITEM_INFO_RECEIVED" then
-    print(("|cff66ccffOCM gear %.1f:|r %s, mounted: %s"):format(GetTime(), event, tostring(IsMounted())))
+local lastForm
+gear:SetScript("OnEvent", function(_, event, a1, a2)
+  if event == "UI_ERROR_MESSAGE" then
+    -- Only errors right after we tried to swap gear.
+    if GetTime() - lastGearAction < 3 then GearLog("game error: " .. tostring(a2 or a1), false) end
+    return
+  elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+    if a1 == 13 or a1 == 14 or (OneClickMountCharDB and OneClickMountCharDB.gearSwap
+      and OneClickMountCharDB.gearSwap[a1]) then
+      GearLog(("equipment changed: slot %d now %s"):format(a1, SlotText(a1)), false)
+    end
+    return
+  elseif event == "UPDATE_SHAPESHIFT_FORM" then
+    local form = GetShapeshiftForm and GetShapeshiftForm() or 0
+    if form ~= lastForm then
+      lastForm = form
+      GearLog("form changed")
+    end
+    return
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    GearLog("combat started")
+    return
+  elseif event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_LOGOUT" then
+    GearLog(event == "PLAYER_LOGOUT" and "logout" or "control gained")
+    return
+  end
+  if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+    GearLog(IsMounted() and "mounted" or "dismounted")
+  elseif event == "PLAYER_CONTROL_LOST" then
+    GearLog("control lost")
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    GearLog("combat ended" .. (restorePending and ", gear restore pending" or ""))
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    GearLog("entering world")
   end
   if event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED" then
     -- The row's switch locks/unlocks when your riding gear comes or goes.
