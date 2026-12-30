@@ -121,6 +121,15 @@ end
 -- What can be learned here: { key, rank, beasts = all in this zone, near = those to
 -- list } in order of pet level. Beasts above the hunter's level are only listed with
 -- that option on; otherwise it also returns how many ranks only they teach.
+-- Is this rank, or a better one of the same ability, learned? The game stops
+-- reporting a rank once a higher one replaces it, and nobody needs to tame for it.
+local function Outranked(key, rank)
+  for r = rank, #ns.SKILLS[key].ranks do
+    if ns.IsLearned(key, r) then return true end
+  end
+  return false
+end
+
 function ns.ZoneAbilities()
   local list, tooHigh = {}, 0
   local zone = ns.ZoneName()
@@ -135,7 +144,7 @@ function ns.ZoneAbilities()
           if Look("above") or ns.CanTame(beast) then near[#near + 1] = beast end
         end
       end
-      if #here > 0 and not ns.IsLearned(key, rank) then
+      if #here > 0 and not Outranked(key, rank) then
         if #near > 0 then
           list[#list + 1] = { key = key, rank = rank, beasts = here, near = near }
         else

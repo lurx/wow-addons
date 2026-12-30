@@ -842,6 +842,28 @@ local function entries()
   for _, row in ipairs(K.rows) do if row.shown then t[#t + 1] = row.entry.key .. row.entry.rank end end
   return table.concat(t, " ")
 end
+do -- A higher rank covers the ones below it, also when the game no longer reports those.
+  local realZone, realSeen, realLearned = ns.ZoneName, BeastTalentsCharDB.learned, learned
+  local function listed(zone)
+    ns.ZoneName = function() return zone end
+    local t = {}
+    for _, e in ipairs((ns.ZoneAbilities())) do t[e.key .. e.rank] = true end
+    return t
+  end
+  local function zoneOf(key, rank) return ns.Beasts(S[key], rank)[1].zone end
+  learned, BeastTalentsCharDB.learned = {}, {}
+  local level = hunterLevel; hunterLevel = 60
+  for _, key in ipairs({ "bite", "claw" }) do
+    local zone, zone2 = zoneOf(key, 1), zoneOf(key, 4)
+    check(key .. " 1 listed while unlearned", listed(zone)[key .. 1], true)
+    BeastTalentsCharDB.learned[key] = { [2] = true }
+    check(key .. " 1 gone with rank 2", listed(zone)[key .. 1], nil)
+    check(key .. " 4 still listed", listed(zone2)[key .. 4], true)
+  end
+  check("web 1 still listed", listed(zoneOf("web", 1)).web1, true)
+  hunterLevel = level
+  ns.ZoneName, BeastTalentsCharDB.learned, learned = realZone, realSeen, realLearned
+end
 local list, tooHigh = ns.ZoneAbilities()
 check("tracker shows", K.shown and #list > 0, true)
 local known = list[1]
