@@ -18,7 +18,7 @@ local function new(kind, name, parent)
   setmetatable(f, { __index = function(_, k) return Frame[k] or (k:match("^[A-Z]") and k ~= "TitleContainer" and k ~= "PortraitContainer"
     and k ~= "TitleText" and k ~= "CloseButton" and function() end or nil) end })
   if parent and parent.kids then parent.kids[#parent.kids + 1] = f end
-  if name then _G[name] = f end
+  if name then _G[name] = f; f.name = name end
   return f
 end
 function Frame:CreateTexture() return new("Texture", nil, self) end
@@ -55,6 +55,12 @@ function Frame:GetUnboundedStringWidth()
   local text, icons = (self.text or ""):gsub("|[TA].-|[ta]", "")
   return 20 * icons + 5 * #text:gsub(" ", "")
 end
+function Frame:GetNumLines() return 1 end
+function Frame:IsForbidden() return false end
+function Frame:GetName() return self.name end
+function Frame:GetRegions() return end
+function Frame:SetStatusBarColor(...) self.barColor = { ... } end
+function Frame:SetMinMaxValues(a, b) self.min, self.max = a, b end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:GetAttribute(k) return self.attr[k] end
 function Frame:GetFrameRef(k) return self.refs[k] end
@@ -1252,6 +1258,37 @@ local secret = setmetatable({}, { __div = function() error("calculated with a se
 issecretvalue = function(v) return rawequal(v, secret) end
 care.value = secret; refreshStatus(); check("hidden: the last one known", widths(), "6+53")
 care.mood = 3; refreshStatus(); check("but never outside the mood's third", widths(), "39+20")
+do -- The same on EllesmereUI's bar: a real status bar takes the hidden number, without a hover.
+  local eBar = CreateFrame("Frame", "EllesmereUIDataBarsBar1", UIParent)
+  local content = CreateFrame("Frame", nil, CreateFrame("Frame", nil, eBar))
+  local other, button = CreateFrame("Button", nil, content), CreateFrame("Button", nil, content)
+  local hiddenText, fs = other:CreateFontString(), button:CreateFontString()
+  hiddenText.text = secret
+  function other:GetRegions() return hiddenText end
+  function button:GetRegions() return fs end
+  function fs:GetText() return (self.label or "") .. state.text end -- as the bar does
+  function fs:GetFont() return "font", 20, "" end
+  local function real() for _, k in ipairs(button.kids) do if k.kind == "StatusBar" then return k end end end
+  clock = clock + 20; refreshStatus()
+  local b = real()
+  check("a real bar with the hidden number", b and b.shown and rawequal(b.value, secret) and b.max, 1000)
+  check("on an empty space of its size", state.text:match("spacer:(%d+:%d+)"), b.height .. ":" .. b.width)
+  check("sized by the text", b.width, 90)
+  check("at the start of the text", b.point[1] .. b.point[4], "LEFT0")
+  check("the mood's color", b.barColor[2], 0.65)
+  fs.label = "Pet: "; refreshStatus(); check("after a label", b.point[4], 20)
+  fs.label, fs.GetNumLines, fs.height = nil, function() return 4 end, 80
+  refreshStatus(); check("first line on a vertical bar", b.point[1] .. b.point[5], "TOP-3")
+  fs.GetNumLines = nil
+  fs.GetText = function() return "another source" end; refreshStatus()
+  check("not on another source", b.shown, false)
+  fs.GetText = function() return state.text end; refreshStatus(); refreshStatus()
+  check("back again", b.shown and #button.kids, 2)
+  local was = care; care = nil; refreshStatus(); check("gone without a pet", b.shown, false); care = was
+  care.value = 500; refreshStatus(); check("a known number is drawn in the text", b.shown == false and widths(), "45+45")
+  care.value = secret; refreshStatus(); check("and hidden again", b.shown, true)
+  eBar.kids = {}; BeastTalentsDB.barText = nil
+end
 issecretvalue = nil; care.value, care.rate = 800, 0; refreshStatus()
 check("no arrow while nothing changes", state.text:find("|A:", 1, true), nil)
 -- Experience.

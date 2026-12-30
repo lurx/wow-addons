@@ -673,25 +673,107 @@ local function Smiley(mood)
   return unpack(smileys[mood])
 end
 
+local function Hidden(v) return issecretvalue and issecretvalue(v) end
+local function IsExactHidden(care) return care.value and (Hidden(care.value) or Hidden(care.max)) end
+
 -- How full the bar is. The game can hide the exact number from calculations, and drawing
 -- a bar inside a text is one. Then it's the last one known, within the mood's own third.
+-- Only for when there's no place for a real bar, see PlaceBars.
 local function Fullness(care)
   local pet = ns.PetKey()
   if status.pet ~= pet then status.pet, status.full = pet, nil end
-  local function Hidden(v) return issecretvalue and issecretvalue(v) end
-  if care.value and not Hidden(care.value) and not Hidden(care.max) then
+  if care.value and not IsExactHidden(care) then
     status.full = math.max(0, math.min(care.value / care.max, 1))
     return status.full
   end
   return math.max((care.mood - 1) / 3, math.min(status.full or (care.mood - 0.5) / 3, care.mood / 3))
 end
 
+local function BarSize(size) return math.floor(size * 4.5 + 0.5), math.floor(size * 0.7 + 0.5) end
+
 -- A bar inside the text, for a text of that size. full: 0 to 1, color: 0 to 1 each.
 local function InlineBar(size, full, color)
-  local height, width = math.floor(size * 0.7 + 0.5), math.floor(size * 4.5 + 0.5)
+  local width, height = BarSize(size)
   full = math.floor(width * full + 0.5)
   return (full > 0 and BLOCK:format(height, full, color[1] * 255, color[2] * 255, color[3] * 255) or "")
     .. (full < width and BLOCK:format(height, width - full, 45, 45, 45) or "")
+end
+
+-- A hidden number can still fill a real status bar, like the one in our window. So the text
+-- gets an empty space, and a status bar of ours goes on top of it. For that we need the
+-- button the data bar shows our text on. It only hands that over on hover, so look for it:
+-- EllesmereUI's bars are named, and their buttons are a few levels down.
+local SPACE = "|TInterface\\Common\\spacer:%d:%d|t"
+local bars, hovered, realBars, lookedAt = {}, {}, {}, nil
+
+local function OwnText(frame)
+  if status.text == "" or frame:IsForbidden() then return end
+  for _, region in ipairs({ frame:GetRegions() }) do
+    if region:GetObjectType() == "FontString" and region:IsShown() then
+      local text = region:GetText()
+      -- Other segments can show text that's hidden from us.
+      if not Hidden(text) and type(text) == "string" and text:find(status.text, 1, true) then return region end
+    end
+  end
+end
+
+local function LookIn(frame, depth, found)
+  local ok, text = pcall(OwnText, frame)
+  if ok and text then found[#found + 1] = { button = frame, text = text } return end
+  if depth == 0 or frame:IsForbidden() then return end
+  for _, child in ipairs({ frame:GetChildren() }) do LookIn(child, depth - 1, found) end
+end
+
+local function FindOwnTexts()
+  local now = GetTime()
+  if not lookedAt or now - lookedAt > 10 then
+    lookedAt = now
+    for _, child in ipairs({ UIParent:GetChildren() }) do
+      local name = not child:IsForbidden() and child:GetName()
+      if type(name) == "string" and not Hidden(name) and name:find("^EllesmereUIDataBarsBar") then bars[child] = true end
+    end
+  end
+  local found, seen = {}, {}
+  for bar in pairs(bars) do LookIn(bar, 3, found) end
+  for _, f in ipairs(found) do seen[f.button] = true end
+  for button in pairs(hovered) do if not seen[button] then LookIn(button, 0, found) end end
+  return found
+end
+
+local function PlaceBars(found, care, size)
+  for _, bar in pairs(realBars) do bar:Hide() end
+  for _, f in ipairs(found) do
+    local bar, text = realBars[f.button], f.text
+    if not bar then
+      bar = CreateFrame("StatusBar", nil, f.button) -- so it fades, scales and hides with the button
+      realBars[f.button] = bar
+      bar:EnableMouse(false)
+      bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+      local back = bar:CreateTexture(nil, "BACKGROUND")
+      back:SetAllPoints()
+      back:SetColorTexture(45 / 255, 45 / 255, 45 / 255)
+    end
+    local width, height = BarSize(size)
+    bar:SetSize(width, height)
+    bar:ClearAllPoints()
+    local lines = text:GetNumLines() or 1
+    if lines > 1 then -- a vertical bar: the first line, centered
+      bar:SetPoint("TOP", text, "TOP", 0, -(text:GetHeight() / lines - height) / 2)
+    else
+      local shown, ruler, offset = text:GetText(), watcher.ruler, 0
+      local before = shown:sub(1, shown:find(status.text, 1, true) - 1) -- a label
+      if before ~= "" then
+        ruler:SetFont(text:GetFont())
+        ruler:SetText(before)
+        offset = ruler:GetUnboundedStringWidth()
+      end
+      bar:SetPoint("LEFT", text, "LEFT", offset, 0)
+    end
+    bar:SetStatusBarColor(unpack(ns.MOODS[care.mood].color))
+    bar:SetMinMaxValues(0, care.max)
+    bar:SetValue(care.value)
+    bar:Show()
+  end
 end
 
 -- Purple like the game's own experience bar; full and darker while the pet can't gain any.
@@ -700,12 +782,17 @@ local XP_COLOR, XP_CAPPED = { 0.58, 0, 0.55 }, { 0.33, 0.12, 0.32 }
 local function UpdateStatus()
   if not status then return end
   local care, dead = ns.PetCare(), ns.PetIsDead()
-  local size = ns.db.barText or 13 -- of the bar's text, once the mouse was on it
+  local real = care and not dead and IsExactHidden(care) and FindOwnTexts() or {}
+  local seen = real[1] and select(2, real[1].text:GetFont())
+  if seen and math.abs(seen - (ns.db.barText or 13)) > 0.5 then ns.db.barText = seen end
+  local size = ns.db.barText or 13 -- of the bar's text, once we've seen it
   local parts, cells = {}, {}
   local file, coords
   if care and not dead then
     file, coords = Smiley(care.mood)
-    parts[1], cells[1] = InlineBar(size, Fullness(care), ns.MOODS[care.mood].color), "care"
+    local width, height = BarSize(size)
+    parts[1] = real[1] and SPACE:format(height, width) or InlineBar(size, Fullness(care), ns.MOODS[care.mood].color)
+    cells[1] = "care"
     if care.loyalty then
       local arrow = ""
       if care.rate ~= 0 then
@@ -727,6 +814,7 @@ local function UpdateStatus()
   status.care = care
   SetParts(status, cells, parts)
   status.broker.icon, status.broker.iconCoords = file, coords
+  PlaceBars(real, care, size)
 end
 
 local function StatusTooltip(self, cell)
@@ -875,6 +963,7 @@ local function StartSegments()
     source.OnEnter = function(button)
       watcher.button, watcher.segment = button, segment
       watcher:Show()
+      if segment == status and not hovered[button] then hovered[button] = true; UpdateStatus() end
       -- The happiness bar's size is in pixels, so it needs to know how big the text is.
       local _, text = Regions(segment, button)
       local size = text and select(2, text:GetFont())
