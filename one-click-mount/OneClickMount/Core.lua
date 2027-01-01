@@ -1492,6 +1492,7 @@ local function PutGearOn()
     for slot = 1, 19 do
       if WornIn(e, slot) then
         e._worn = slot; used[slot] = true
+        if swaps[slot] then swaps[slot].tries = nil end
         GearLog(("put on: %s already worn in slot %d"):format(ItemName(e.id), slot), false)
         break
       end
@@ -1506,6 +1507,7 @@ local function PutGearOn()
       for _, slot in ipairs(slots or {}) do
         if not used[slot] then
           used[slot] = true
+          if swaps[slot] then swaps[slot].tries = nil end
           if not swaps[slot] then
             local bag, bagSlot = FindInBags(e)
             swaps[slot] = { item = e.id, link = GetInventoryItemLink("player", slot) or false,
@@ -1527,67 +1529,177 @@ local function PutGearOn()
 end
 
 -- Put back what was there (out of combat only; otherwise after combat).
-local restorePending = false
-local function TakeGearOff()
-  if not OneClickMountCharDB then return end
+--
+-- The game refuses gear changes while you're casting ("You can't do that
+-- right now"), and dismounting by casting is common: opening a chest, picking
+-- a herb, skinning, pulling with a spell. So:
+--   * while a cast is running, wait for it to end, then try;
+--   * a swap is only forgotten once the slot really changed, and a refused
+--     change is tried again (up to MAX_TRIES per dismount).
+local MAX_TRIES = 5
+local restorePending, retryQueued, waitingForCast = false, false, false
+local TakeGearOff
+
+local function Busy()
+  return (UnitCastingInfo and UnitCastingInfo("player")) or (UnitChannelInfo and UnitChannelInfo("player"))
+end
+
+local function RetryTakeOff(delay)
+  if retryQueued then return end
+  retryQueued = true
+  C_Timer.After(delay, function()
+    retryQueued = false
+    TakeGearOff()
+  end)
+end
+
+-- Your usual gear per slot, learned whenever you equip something that isn't
+-- riding gear while on foot. Used to rescue riding gear that was left on
+-- with no swap to undo (from the old version, or a lost swap).
+local function NormalGear()
+  local db = OneClickMountCharDB
+  db.normalGear = type(db.normalGear) == "table" and db.normalGear or {}
+  return db.normalGear
+end
+
+-- true / false, or nil while the item's details are still loading.
+local function IsRidingGearIn(slot)
+  local id = GetInventoryItemID("player", slot)
+  if not id then return false end
+  local a = ns.IsRidingGear({ kind = "item", id = id, link = GetInventoryItemLink("player", slot) })
+  local b = ns.IsRidingGear({ kind = "item", id = id })
+  if a or b then return true end
+  if a == nil or b == nil then return nil end
+  return false
+end
+
+function ns.LearnNormalGear(slot)
+  if not OneClickMountCharDB or not ns.CLASSIC_RULES then return end
+  if IsMounted() or Swaps()[slot] then return end
+  local id = GetInventoryItemID("player", slot)
+  if not id or IsRidingGearIn(slot) ~= false then return end -- riding gear, or not sure yet
+  local link = GetInventoryItemLink("player", slot)
+  if NormalGear()[slot] ~= link then
+    NormalGear()[slot] = link
+    GearLog(("learned usual gear: slot %d = %s"):format(slot, ItemName(link)), false)
+  end
+end
+
+-- Riding gear worn on foot with no swap to undo, while your usual piece for
+-- that slot is in your bags: treat it as a swap so it comes off.
+local function AdoptStranded(swaps)
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  for slot, link in pairs(NormalGear()) do
+    if not swaps[slot] and IsRidingGearIn(slot) then
+      local normalID = instant and instant(link)
+      if normalID and normalID ~= GetInventoryItemID("player", slot)
+        and ItemCount(normalID) > 0 and not (ns.IsEquipped and ns.IsEquipped(normalID)) then
+        swaps[slot] = { item = GetInventoryItemID("player", slot), link = link }
+        GearLog(("take off: %s was left on in slot %d: putting %s back"):format(
+          SlotText(slot), slot, ItemName(link)), false)
+      end
+    end
+  end
+end
+
+-- One second after an attempt: done, or try again?
+local function CheckRestore(slot)
+  C_Timer.After(1, function()
+    local swaps = OneClickMountCharDB and Swaps()
+    local swap = swaps and swaps[slot]
+    if not swap then return end
+    local now = GetInventoryItemID("player", slot)
+    if now ~= swap.item then
+      swaps[slot] = nil
+      GearLog(("verify take off slot %d: now %s -> OK"):format(slot, ItemName(now)))
+      return
+    end
+    if IsMounted() and not OnTaxi() then return end -- mounted again: next dismount
+    GearLog(("verify take off slot %d: still %s -> MISMATCH (try %d of %d)"):format(
+      slot, ItemName(now), swap.tries or 0, MAX_TRIES))
+    if (swap.tries or 0) < MAX_TRIES then
+      RetryTakeOff(0.5)
+    else
+      GearLog(("take off: gave up on slot %d for now; will try again on the next dismount"):format(slot), false)
+    end
+  end)
+end
+
+local function RestoreSlot(slot, swap)
+  lastGearAction = GetTime()
+  swap.tries = (swap.tries or 0) + 1
+  if swap.link then
+    GearLog(("take off: slot %d %s -> back to %s (try %d)"):format(slot, ItemName(swap.item),
+      ItemName(swap.link), swap.tries), false)
+    ns.EquipItem(swap.link, slot)
+  else
+    GearLog(("take off: slot %d %s -> bag (was empty) (try %d)"):format(slot, ItemName(swap.item), swap.tries), false)
+    -- The slot was empty: put the piece back in the bag slot it came
+    -- from, or else the first bag with room (the backpack may be full).
+    PickupInventoryItem(slot)
+    local C = C_Container
+    local placed = false
+    if swap.bag and swap.bagSlot and C and C.GetContainerItemID and C.PickupContainerItem
+      and not C.GetContainerItemID(swap.bag, swap.bagSlot) then
+      C.PickupContainerItem(swap.bag, swap.bagSlot)
+      placed = true
+    end
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+      if placed then break end
+      local free = C and C.GetContainerNumFreeSlots and C.GetContainerNumFreeSlots(bag)
+        or (GetContainerNumFreeSlots and GetContainerNumFreeSlots(bag)) or 0
+      if free > 0 then
+        if bag == 0 then
+          PutItemInBackpack()
+        else
+          local inv = C and C.ContainerIDToInventoryID and C.ContainerIDToInventoryID(bag)
+            or (ContainerIDToInventoryID and ContainerIDToInventoryID(bag))
+          if inv then PutItemInBag(inv) end
+        end
+        placed = true
+        break
+      end
+    end
+    if not placed then
+      ClearCursor() -- no room anywhere: it stays on
+      GearLog(("take off: no bag room for %s, it stays on"):format(ItemName(swap.item)), false)
+    end
+  end
+  CheckRestore(slot)
+end
+
+TakeGearOff = function()
+  if not OneClickMountCharDB or not ns.CLASSIC_RULES then return end
+  if IsMounted() and not OnTaxi() then
+    if next(Swaps()) then GearLog("take off: skipped, still mounted") end
+    return
+  end
   local swaps = Swaps()
+  AdoptStranded(swaps)
   if not next(swaps) then return end
-  if IsMounted() and not OnTaxi() then GearLog("take off: skipped, still mounted") return end
   if InCombatLockdown() then
     if not restorePending then GearLog("take off: in combat, waiting for combat to end") end
     restorePending = true
     return
   end
   restorePending = false
+  local busy = Busy()
+  if busy then
+    if not waitingForCast then GearLog(("take off: waiting for %s to finish"):format(tostring(busy))) end
+    waitingForCast = true
+    RetryTakeOff(0.5) -- also retried as soon as the cast ends (see the events below)
+    return
+  end
+  waitingForCast = false
   GearLog("take off: start")
   for slot, swap in pairs(swaps) do
-    swaps[slot] = nil
-    -- If you changed that slot yourself while riding, leave it alone.
     local now = GetInventoryItemID("player", slot)
     if now ~= swap.item then
-      GearLog(("take off: slot %d holds %s, not %s: left alone"):format(slot, ItemName(now), ItemName(swap.item)), false)
-    end
-    if now == swap.item then
-      lastGearAction = GetTime()
-      if swap.link then
-        GearLog(("take off: slot %d %s -> back to %s"):format(slot, ItemName(swap.item), ItemName(swap.link)), false)
-        ns.EquipItem(swap.link, slot)
-        local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
-        VerifyLater(slot, instant and instant(swap.link) or nil, "take off")
-      else
-        GearLog(("take off: slot %d %s -> bag (was empty)"):format(slot, ItemName(swap.item)), false)
-        -- The slot was empty: put the piece back in the bag slot it came
-        -- from, or else the first bag with room (the backpack may be full).
-        PickupInventoryItem(slot)
-        local C = C_Container
-        local placed = false
-        if swap.bag and swap.bagSlot and C and C.GetContainerItemID and C.PickupContainerItem
-          and not C.GetContainerItemID(swap.bag, swap.bagSlot) then
-          C.PickupContainerItem(swap.bag, swap.bagSlot)
-          placed = true
-        end
-        for bag = 0, (NUM_BAG_SLOTS or 4) do
-          if placed then break end
-          local free = C and C.GetContainerNumFreeSlots and C.GetContainerNumFreeSlots(bag)
-            or (GetContainerNumFreeSlots and GetContainerNumFreeSlots(bag)) or 0
-          if free > 0 then
-            if bag == 0 then
-              PutItemInBackpack()
-            else
-              local inv = C and C.ContainerIDToInventoryID and C.ContainerIDToInventoryID(bag)
-                or (ContainerIDToInventoryID and ContainerIDToInventoryID(bag))
-              if inv then PutItemInBag(inv) end
-            end
-            placed = true
-            break
-          end
-        end
-        if not placed then
-          ClearCursor() -- no room anywhere: it stays on
-          GearLog(("take off: no bag room for %s, it stays on"):format(ItemName(swap.item)), false)
-        end
-        VerifyLater(slot, nil, "take off")
-      end
+      -- Already back, or you changed that slot yourself while riding: leave it alone.
+      swaps[slot] = nil
+      GearLog(("take off: slot %d holds %s, not %s: nothing to do"):format(slot, ItemName(now), ItemName(swap.item)), false)
+    elseif (swap.tries or 0) < MAX_TRIES then
+      RestoreSlot(slot, swap)
     end
   end
 end
@@ -1623,17 +1735,26 @@ gear:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 gear:RegisterEvent("UI_ERROR_MESSAGE")
 gear:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 gear:RegisterEvent("PLAYER_LOGOUT")
+for _, ev in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
+  "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+  if gear.RegisterUnitEvent then gear:RegisterUnitEvent(ev, "player") else gear:RegisterEvent(ev) end
+end
 gear:RegisterEvent("PLAYER_ENTERING_WORLD")
 gear:RegisterEvent("BAG_UPDATE_DELAYED")
 gear:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local hadGear, itemRefreshQueued
 local lastForm
 gear:SetScript("OnEvent", function(_, event, a1, a2)
-  if event == "UI_ERROR_MESSAGE" then
+  if event:find("^UNIT_SPELLCAST") then
+    -- A cast ended: if gear was waiting for it, put it back now.
+    if waitingForCast and (a1 == nil or a1 == "player") then RetryTakeOff(0.2) end
+    return
+  elseif event == "UI_ERROR_MESSAGE" then
     -- Only errors right after we tried to swap gear.
     if GetTime() - lastGearAction < 3 then GearLog("game error: " .. tostring(a2 or a1), false) end
     return
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+    if a1 then C_Timer.After(0.5, function() ns.LearnNormalGear(a1) end) end
     if a1 == 13 or a1 == 14 or (OneClickMountCharDB and OneClickMountCharDB.gearSwap
       and OneClickMountCharDB.gearSwap[a1]) then
       GearLog(("equipment changed: slot %d now %s"):format(a1, SlotText(a1)), false)
@@ -1661,6 +1782,11 @@ gear:SetScript("OnEvent", function(_, event, a1, a2)
     GearLog("combat ended" .. (restorePending and ", gear restore pending" or ""))
   elseif event == "PLAYER_ENTERING_WORLD" then
     GearLog("entering world")
+    C_Timer.After(3, function()
+      for _, slots in pairs(SLOTS_FOR) do
+        for _, slot in ipairs(slots) do ns.LearnNormalGear(slot) end
+      end
+    end)
   end
   if event == "BAG_UPDATE_DELAYED" or event == "GET_ITEM_INFO_RECEIVED" then
     -- The row's switch locks/unlocks when your riding gear comes or goes.
